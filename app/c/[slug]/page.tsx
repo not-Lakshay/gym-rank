@@ -5,8 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { auth } from "@/auth";
 import type { College } from "@/lib/colleges";
-import { collegeBySlug, leaderboard, liftBoardsFor } from "@/lib/cached";
-import { getLifterByEmail } from "@/lib/lifters";
+import { collegeBySlug, leaderboard, liftBoardsFor, lifterByEmail } from "@/lib/cached";
 import { plateFor } from "@/lib/plates";
 import { WEIGHT_CLASSES, weightClassFor } from "@/lib/scoring";
 import { BATCH_COLLEGE, batchLabel } from "@/lib/batch";
@@ -114,7 +113,7 @@ async function CollegeBoard({
   // Which row is yours. On a board of forty names, finding yourself is the
   // thing people do first and it should not require reading.
   const viewer = session?.user?.email
-    ? await getLifterByEmail(session.user.email).catch(() => null)
+    ? await lifterByEmail(session.user.email).catch(() => null)
     : null;
   const viewerClass = viewer ? weightClassFor(viewer.bodyweightKg) : null;
 

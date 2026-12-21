@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { auth } from "@/auth";
-import { unseenCountFor } from "@/lib/notifications";
+import { unseenCount } from "@/lib/cached";
 import { TabLink } from "./tab-link";
 
 /*
@@ -61,7 +61,7 @@ const TABS: {
 async function UnreadDot() {
   await connection();
   const email = (await auth())?.user?.email;
-  const unseen = email ? await unseenCountFor(email).catch(() => 0) : 0;
+  const unseen = email ? await unseenCount(email).catch(() => 0) : 0;
   if (!unseen) return null;
   return (
     <span className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--danger)] ring-2 ring-iron">

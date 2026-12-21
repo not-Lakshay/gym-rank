@@ -19,17 +19,14 @@ import {
   Footer,
 } from "@/app/board";
 import { CosignButton, DoubtButton, FriendButton } from "@/app/forms";
-import { relationshipWith } from "@/lib/friends";
 import { lifterMetadata } from "@/app/lifter-metadata";
 import { SignInForm } from "@/app/sign-in";
 import {
   MOVEMENTS,
   TOTAL_MOVEMENTS,
-  doubtedBy,
-  getLifterByEmail,
   summarise,
 } from "@/lib/lifters";
-import { lifterByUsername, liftTitles, liftsFor, mostTrusted, rankFor } from "@/lib/cached";
+import { doubtsBy, lifterByEmail, lifterByUsername, liftTitles, liftsFor, mostTrusted, rankFor, relationship } from "@/lib/cached";
 import type { Movement } from "@/lib/movements";
 import { batchLabel } from "@/lib/batch";
 import { TRUST_LABEL, trustTier } from "@/lib/cosign";
@@ -113,7 +110,7 @@ async function Profile({ params }: { params: Params }) {
     liftsFor(lifter.id),
     // No college, no board, no rank — and passing the id saves a lookup.
     lifter.college ? rankFor(lifter.id, lifter.college.id).catch(() => null) : null,
-    session?.user?.email ? getLifterByEmail(session.user.email) : null,
+    session?.user?.email ? lifterByEmail(session.user.email) : null,
     mostTrusted().catch(() => []),
     liftTitles().catch(() => ({}) as Record<string, Movement[]>),
   ]);
@@ -125,10 +122,12 @@ async function Profile({ params }: { params: Params }) {
   const canCosign = viewer !== null && !isOwner && sameCollege;
   // Private to the viewer: the page never learns who else doubted.
   const [myDoubts, relation] = await Promise.all([
-    canCosign ? doubtedBy(viewer.id, lifter.id) : new Set<string>(),
+    canCosign
+      ? doubtsBy(viewer.id, lifter.id).then((ids) => new Set(ids))
+      : new Set<string>(),
     // Friends work across colleges; only needs a viewer who isn't this lifter.
     viewer && !isOwner
-      ? relationshipWith(viewer.id, lifter.id).catch(() => null)
+      ? relationship(viewer.id, lifter.id).catch(() => null)
       : null,
   ]);
 

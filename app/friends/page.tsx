@@ -2,9 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { auth } from "@/auth";
-import { leaderboard, liftBoardsFor } from "@/lib/cached";
+import { leaderboard, liftBoardsFor, lifterByEmail } from "@/lib/cached";
 import { friendCount, incomingRequests } from "@/lib/friends";
-import { getLifterByEmail } from "@/lib/lifters";
 import { plateFor } from "@/lib/plates";
 import { weightClassFor } from "@/lib/scoring";
 import {
@@ -87,7 +86,7 @@ async function FriendsBoard({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
-  const viewer = await getLifterByEmail(email).catch(() => null);
+  const viewer = await lifterByEmail(email).catch(() => null);
   if (!viewer) {
     return (
       <Note text="Set up your profile first, then add friends from their profiles.">

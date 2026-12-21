@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { auth } from "@/auth";
-import { leaderboard, liftBoardsFor } from "@/lib/cached";
-import { getLifterByEmail } from "@/lib/lifters";
+import { leaderboard, liftBoardsFor, lifterByEmail } from "@/lib/cached";
 import { plateFor } from "@/lib/plates";
 import { weightClassFor } from "@/lib/scoring";
 import {
@@ -69,7 +68,7 @@ async function GlobalBoard({ searchParams }: { searchParams: SearchParams }) {
     auth(),
   ]);
   const viewer = session?.user?.email
-    ? await getLifterByEmail(session.user.email).catch(() => null)
+    ? await lifterByEmail(session.user.email).catch(() => null)
     : null;
   const viewerClass = viewer ? weightClassFor(viewer.bodyweightKg) : null;
 

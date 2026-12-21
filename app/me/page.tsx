@@ -18,35 +18,36 @@ import {
   navButton,
   Footer,
 } from "@/app/board";
-import {
-  collegeForEmail,
-  getCollegeOptions,
-  type College,
-} from "@/lib/colleges";
+import type { College } from "@/lib/colleges";
 import {
   MOVEMENTS,
   TOTAL_MOVEMENTS,
   type Lift,
   type Lifter,
-  getLifterByEmail,
-  getLiftsFor,
   isUsernameTaken,
   summarise,
 } from "@/lib/lifters";
 import { suggestUsername, usernameCandidates } from "@/lib/username";
 import {
-  getGlobalRankFor,
-  getLiftBoards,
-  getRankFor,
   standingsFor,
   type RankCard,
 } from "@/lib/leaderboard";
 import type { Movement } from "@/lib/movements";
 import { ordinal } from "@/lib/format";
-import { unseenCountFor } from "@/lib/notifications";
 import { batchLabel } from "@/lib/batch";
 import { TRUST_LABEL, cosignStatus, cosignText, trustTier } from "@/lib/cosign";
-import { liftTitles, mostTrusted } from "@/lib/cached";
+import {
+  collegeForEmail,
+  collegeOptions,
+  globalRankFor,
+  lifterByEmail,
+  liftBoardsFor,
+  liftTitles,
+  liftsFor,
+  mostTrusted,
+  rankFor,
+  unseenCount,
+} from "@/lib/cached";
 import { plateFor } from "@/lib/plates";
 import { weightClassFor } from "@/lib/scoring";
 import { siteUrl } from "@/lib/site";
@@ -115,7 +116,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
-  const lifter = await getLifterByEmail(email);
+  const lifter = await lifterByEmail(email);
 
   if (!lifter || !lifter.college) {
     // First-time setup needs the college list and a free handle; the
@@ -159,11 +160,11 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
   // The notifications themselves live on /notifications; here just the
   // unread count for the bell.
   const [lifts, card, globalCard, liftBoards, unseen, holders, titles] = await Promise.all([
-    getLiftsFor(lifter.id),
-    getRankFor(lifter.id, lifter.college.id).catch(() => null),
-    getGlobalRankFor(lifter.id).catch(() => null),
-    getLiftBoards({ collegeId: lifter.college.id }).catch(() => null),
-    unseenCountFor(email).catch(() => 0),
+    liftsFor(lifter.id),
+    rankFor(lifter.id, lifter.college.id).catch(() => null),
+    globalRankFor(lifter.id).catch(() => null),
+    liftBoardsFor({ collegeId: lifter.college.id }).catch(() => null),
+    unseenCount(email).catch(() => 0),
     mostTrusted().catch(() => []),
     liftTitles().catch(() => ({}) as Record<string, Movement[]>),
   ]);
@@ -207,7 +208,7 @@ async function buildCollegeField(
 ) {
   const [detected, colleges] = await Promise.all([
     collegeForEmail(email),
-    getCollegeOptions(),
+    collegeOptions(),
   ]);
   const urlSlug = colleges.some((c) => c.slug === fromUrl) ? fromUrl : null;
   return (

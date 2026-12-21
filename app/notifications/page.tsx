@@ -1,16 +1,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { after, connection } from "next/server";
+import { connection } from "next/server";
 import { auth } from "@/auth";
 import { timeAgo } from "@/lib/format";
-import { getLifterByEmail } from "@/lib/lifters";
+import { lifterByEmail } from "@/lib/cached";
 import { MOVEMENTS } from "@/lib/movements";
 import { LIFT_TITLE_LABEL } from "@/lib/titles";
 import {
   getNotificationsFor,
-  markNotificationsSeen,
   type Notification,
 } from "@/lib/notifications";
+import { MarkSeen } from "@/app/mark-seen";
 import { Bone, ChevronLeft, Footer, button, navButton } from "@/app/board";
 import { SignInForm } from "@/app/sign-in";
 import { TabBar } from "@/app/tab-bar";
@@ -23,7 +23,7 @@ export const metadata = { title: "Notifications — Gym Rank", robots: { index: 
 /*
   What happened to you while you were away: co-signs, doubts, and anyone
   who passed your score. Opened from the bell on /me; reading the page
-  marks everything seen, after the response is sent.
+  marks everything seen once it's on screen (app/mark-seen.tsx).
 */
 export default function NotificationsPage() {
   return (
@@ -71,7 +71,7 @@ async function Alerts() {
     );
   }
 
-  const lifter = await getLifterByEmail(email);
+  const lifter = await lifterByEmail(email);
   if (!lifter) {
     return (
       <Empty text="Set up your profile and add a lift. Notifications start once you're on a board.">
@@ -86,10 +86,6 @@ async function Alerts() {
     getNotificationsFor(lifter.id, 30).catch(() => [] as Notification[]),
     incomingRequests(lifter.id).catch(() => [] as FriendRequest[]),
   ]);
-  if (notifications.some((n) => !n.seen)) {
-    after(() => markNotificationsSeen(lifter.id).catch(() => {}));
-  }
-
   if (notifications.length === 0 && requests.length === 0) {
     return (
       <Empty text="Nothing yet. Get a gym-mate to co-sign a lift and it'll show up here." />
@@ -101,6 +97,7 @@ async function Alerts() {
 
   return (
     <div className="rise" style={{ "--i": 1 } as React.CSSProperties}>
+      {fresh.length > 0 && <MarkSeen />}
       {requests.length > 0 && <Requests items={requests} />}
       {fresh.length > 0 && <Group title="New" items={fresh} />}
       {earlier.length > 0 && <Group title="Earlier" items={earlier} />}

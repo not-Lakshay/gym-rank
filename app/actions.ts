@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh, updateTag } from "next/cache";
-import { DATA_TAG } from "@/lib/cached";
+import { DATA_TAG, notificationsTag } from "@/lib/cached";
 import { auth, signIn, signOut } from "@/auth";
 import { avatarFrom } from "@/lib/avatars";
 import { BATCH_COLLEGE, batchOptions } from "@/lib/batch";
@@ -28,6 +28,7 @@ import {
 import { sendWelcome } from "@/lib/mail";
 import type { Movement } from "@/lib/movements";
 import {
+  markNotificationsSeen,
   notifyCosigned,
   notifyDoubted,
   notifyFriend,
@@ -469,4 +470,23 @@ export async function friendAction(
   updateTag(DATA_TAG); // Friends boards are cached
   refresh();
   return ok();
+}
+
+/**
+ * Mark this lifter's notifications read. The notifications page calls it
+ * once it has shown them (app/mark-seen.tsx).
+ *
+ * This used to be an after() inside the page render. It has to be an
+ * action now that the unread count is cached: only a Server Action may
+ * clear a cache entry, and a page can't clear one while it renders, so the
+ * read would land in the database while the red dot stayed on. Clears just
+ * this lifter's tag — nobody else's page changes when you read your bell.
+ */
+export async function markNotificationsSeenAction(): Promise<void> {
+  const email = await requireEmail();
+  if (!email) return;
+  const lifter = await getLifterByEmail(email);
+  if (!lifter) return;
+  await markNotificationsSeen(lifter.id);
+  updateTag(notificationsTag(email));
 }

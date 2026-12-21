@@ -4,8 +4,7 @@ import { redirect } from "next/navigation";
 import { ThemeSwitch } from "./prefs";
 import { connection } from "next/server";
 import { auth } from "@/auth";
-import { collegeOptions } from "@/lib/cached";
-import { getLifterByEmail } from "@/lib/lifters";
+import { collegeOptions, lifterByEmail } from "@/lib/cached";
 import { Bone, Footer, button } from "./board";
 import { CollegePicker } from "./college-picker";
 import { SignInForm } from "./sign-in";
@@ -98,7 +97,7 @@ async function Landing({ redirectToBoard }: { redirectToBoard: boolean }) {
   await connection();
   const [colleges, session] = await Promise.all([collegeOptions(), auth()]);
   const viewer = session?.user?.email
-    ? await getLifterByEmail(session.user.email).catch(() => null)
+    ? await lifterByEmail(session.user.email).catch(() => null)
     : null;
 
   /*
