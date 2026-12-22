@@ -53,6 +53,7 @@ export async function getCollegeOptions(): Promise<CollegeOption[]> {
             select count(*) from lifts l
             where l.lifter_id = lf.id
               and l.movement in ('squat', 'bench', 'deadlift')
+              and not l.is_estimate
           ) = 3
       ) as lifters
     from colleges c
@@ -92,6 +93,24 @@ export async function collegeForEmail(email: string): Promise<College | null> {
     limit 1
   `;
   return rows.length === 0 ? null : fromRow(rows[0]);
+}
+
+/**
+ * May this email doubt lifts at this college? Co-signing is open to any
+ * email, because most people sign up with Gmail. Doubts are anonymous and
+ * two can knock someone off the global board, so those need an institute
+ * address. A college with no email domains on file stays open.
+ */
+export async function canDoubtAt(email: string, collegeId: number): Promise<boolean> {
+  const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+  const rows = await sql`
+    select 1 from colleges c
+    where c.id = ${collegeId}
+      and (cardinality(c.domains) = 0
+           or exists (select 1 from unnest(c.domains) as d
+                      where ${domain} = d or ${domain} like '%.' || d))
+  `;
+  return rows.length > 0;
 }
 
 /** Admin: add a college without a deploy. Slug must be unique. */

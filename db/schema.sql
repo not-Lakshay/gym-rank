@@ -49,6 +49,12 @@ alter table lifters add column if not exists batch_year smallint
 -- checked there before it's saved. Null means initials.
 alter table lifters add column if not exists avatar text;
 
+-- Which DOTS formula scores this lifter: it has separate men's and women's
+-- coefficients. Nothing in the app sets it yet, so everyone is 'male'; the
+-- scoring already reads it, so adding the choice later is only a form field.
+alter table lifters add column if not exists sex text not null default 'male'
+  check (sex in ('male', 'female'));
+
 create table if not exists lifts (
   id            uuid primary key default gen_random_uuid(),
   lifter_id     uuid not null references lifters(id) on delete cascade,
@@ -60,8 +66,8 @@ create table if not exists lifts (
   reps          int not null check (reps between 1 and 100),
   est_1rm_kg    numeric(6,2),
 
-  -- snapshot of the lifter's bodyweight when this lift was entered, so a
-  -- later cut or bulk doesn't retroactively rewrite old scores
+  -- snapshot of the lifter's bodyweight when this lift was entered: a record
+  -- of the set. The boards score with the current profile bodyweight.
   bodyweight_kg numeric(5,2) not null check (bodyweight_kg between 30 and 250),
 
   recorded_at   timestamptz not null default now(),
@@ -101,6 +107,10 @@ create table if not exists lift_doubts (
 
 alter table lifts add column if not exists doubts_dismissed_at timestamptz;
 
+-- A stand-in from "Never done it?", not a set anyone lifted. Shown to the
+-- lifter as an estimate, kept off every board, and never co-signed.
+alter table lifts add column if not exists is_estimate boolean not null default false;
+
 -- The old single-witness column. Its co-signs were copied into
 -- lift_cosigns on 2026-11-17, and nothing reads or writes it now.
 alter table lifts drop column if exists verified_by;
@@ -123,6 +133,8 @@ create table if not exists lift_history (
   bodyweight_kg numeric(5,2) not null,
   recorded_at   timestamptz not null default now()
 );
+
+alter table lift_history add column if not exists is_estimate boolean not null default false;
 
 create index if not exists lift_history_lifter_movement_idx
   on lift_history (lifter_id, movement, recorded_at desc);

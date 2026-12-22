@@ -8,7 +8,7 @@ const tried = {
   bodyweight: "72",
   squat: { kg: "100", reps: "5" },
   bench: { kg: "70", reps: "3" },
-  deadlift: { kg: "140", reps: "1" },
+  deadlift: { kg: "140", reps: "1", est: true },
 };
 assert.deepEqual(parseTryout(JSON.stringify(tried)), tried);
 

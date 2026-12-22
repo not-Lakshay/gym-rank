@@ -1,13 +1,13 @@
 /**
- * The DOTS polynomial exists twice: in lib/scoring.ts (used for display)
- * and inline in lib/leaderboard.ts (used for ranking). Two copies of a
- * formula drift. This asserts they agree.
+ * DOTS runs twice: in JavaScript for display, and in Postgres for ranking.
+ * The SQL is generated from the same constants (lib/scoring.ts); this
+ * asserts that Postgres really computes the same number from it.
  *
- * Run after changing either:
+ * Run after changing lib/scoring.ts:
  *   node --env-file=.env.local scripts/check-scoring-parity.mjs
  */
 import { neon } from "@neondatabase/serverless";
-import { dotsScore } from "../lib/scoring.ts";
+import { DOTS_DENOMINATOR_SQL, dotsScore } from "../lib/scoring.ts";
 
 if (!process.env.DATABASE_URL) {
   console.error("DATABASE_URL is not set.");
@@ -28,37 +28,35 @@ const cases = [
 
 let failures = 0;
 
-for (const { total, bw } of cases) {
+for (const { total, bw, sex } of cases.flatMap((c) => [
+  { ...c, sex: "male" },
+  { ...c, sex: "female" },
+])) {
   const [row] = await sql`
     with scored as (
       select
         ${total}::double precision as total_kg,
-        least(greatest(${bw}::numeric, 40), 201.9)::double precision as bw
+        ${bw}::numeric as bodyweight_kg,
+        ${sex}::text as sex
     )
-    select (total_kg * 500) / (
-        -307.75076
-      +   24.0900756    * bw
-      +   -0.1918759221 * power(bw, 2)
-      +    0.0007391293 * power(bw, 3)
-      +   -0.000001093  * power(bw, 4)
-    ) as dots
+    select (total_kg * 500) / ${sql.unsafe(DOTS_DENOMINATOR_SQL)} as dots
     from scored
   `;
 
   const fromSql = Number(row.dots);
-  const fromJs = dotsScore(total, bw);
+  const fromJs = dotsScore(total, bw, sex);
   const delta = Math.abs(fromSql - fromJs);
   const ok = delta < 1e-9;
 
   if (!ok) failures++;
   console.log(
-    `${ok ? "PASS" : "FAIL"}  ${total}kg @ ${bw}kg -> sql ${fromSql.toFixed(6)}, js ${fromJs.toFixed(6)}`,
+    `${ok ? "PASS" : "FAIL"}  ${total}kg @ ${bw}kg ${sex} -> sql ${fromSql.toFixed(6)}, js ${fromJs.toFixed(6)}`,
   );
 }
 
 console.log(
   failures === 0
     ? "\nSQL and TypeScript agree."
-    : `\n${failures} MISMATCH(ES) — the two copies of the formula have drifted.`,
+    : `\n${failures} MISMATCH(ES) — Postgres and JavaScript disagree.`,
 );
 process.exit(failures === 0 ? 0 : 1);

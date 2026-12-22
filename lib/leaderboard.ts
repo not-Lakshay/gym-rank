@@ -6,6 +6,7 @@ import {
   trustTier,
 } from "./cosign";
 import { sql } from "./db";
+import { DOTS_DENOMINATOR_SQL } from "./scoring";
 import type { Movement } from "./movements";
 import { pickLiftTitles } from "./titles";
 
@@ -33,6 +34,7 @@ export async function getMostTrusted(): Promise<MostTrusted[]> {
       ) n
       where lf.college_id is not null
         and l.movement in ('squat', 'bench', 'deadlift')
+        and not l.is_estimate
         and not (n.doubts >= 2 and n.doubts > n.cosigns)
       group by lf.id, lf.college_id, x.witness_id
     ),
@@ -95,16 +97,13 @@ export type BoardScope =
   | { everyone: true };
 
 /**
- * The DOTS polynomial, as a SQL fragment.
- *
- * This duplicates lib/scoring.ts. That is deliberate — ranking belongs in
- * the database, and shipping every lifter to Node to sort them would be
- * silly. But two copies of a formula drift, so scripts/check-scoring-parity.mjs
- * asserts the two agree. If you change one, run that script.
- *
- * bw is cast to double precision so the arithmetic matches JavaScript's
- * floats exactly rather than Postgres's arbitrary-precision numerics.
+ * The DOTS polynomial, as a SQL fragment. Ranking belongs in the database,
+ * so the formula runs there too, but it is generated from the constants in
+ * lib/scoring.ts. scripts/check-scoring-parity.mjs asserts the two agree.
+ * A constant string, not user input — the one case sql.unsafe is for.
  */
+const dotsDenominator = sql.unsafe(DOTS_DENOMINATOR_SQL);
+
 /**
  * Who holds "#1 squat", "#1 bench" and "#1 deadlift" at each college:
  * whoever tops that college's lift tab, once that lift is co-signed and
@@ -140,6 +139,7 @@ export async function getLeaderboard(
         lf.username,
         lf.display_name,
         lf.bodyweight_kg,
+        lf.sex,
         lf.batch_year,
         lf.avatar,
         c.slug       as college_slug,
@@ -172,10 +172,12 @@ export async function getLeaderboard(
           ), '[]'::json) as witnesses
       ) cs
       where l.movement in ('squat', 'bench', 'deadlift')
+        -- A guessed lift isn't a lift: no full real total, no place on a board.
+        and not l.is_estimate
         and (${collegeId}::int is null or lf.college_id = ${collegeId}::int)
         and (${friendsOf}::uuid is null or lf.id = ${friendsOf}::uuid
              or lf.id in (select friend_id from friends where lifter_id = ${friendsOf}::uuid))
-      group by lf.id, lf.username, lf.display_name, lf.bodyweight_kg, lf.batch_year, lf.avatar, c.slug, c.short_name
+      group by lf.id, lf.username, lf.display_name, lf.bodyweight_kg, lf.sex, lf.batch_year, lf.avatar, c.slug, c.short_name
       having count(*) = 3
         and (
           not ${verifiedOnly}::boolean
@@ -194,7 +196,8 @@ export async function getLeaderboard(
         verified_count,
         witnesses,
         total_kg::double precision as total_kg,
-        least(greatest(bodyweight_kg, 40), 201.9)::double precision as bw,
+        bodyweight_kg,
+        sex,
         case
           when bodyweight_kg <= 65 then 'Up to 65kg'
           when bodyweight_kg <= 75 then '65-75kg'
@@ -206,13 +209,7 @@ export async function getLeaderboard(
     dotted as (
       select
         *,
-        (total_kg * 500) / (
-            -307.75076
-          +   24.0900756    * bw
-          +   -0.1918759221 * power(bw, 2)
-          +    0.0007391293 * power(bw, 3)
-          +   -0.000001093  * power(bw, 4)
-        ) as dots
+        (total_kg * 500) / ${dotsDenominator} as dots
       from scored
     )
     select
@@ -413,6 +410,7 @@ export async function getLiftBoards(scope: BoardScope): Promise<LiftBoards> {
         lf.username,
         lf.display_name,
         lf.bodyweight_kg,
+        lf.sex,
         lf.batch_year,
         lf.avatar,
         c.slug       as college_slug,
@@ -438,11 +436,11 @@ export async function getLiftBoards(scope: BoardScope): Promise<LiftBoards> {
         and (${friendsOf}::uuid is null or lf.id = ${friendsOf}::uuid
              or lf.id in (select friend_id from friends where lifter_id = ${friendsOf}::uuid))
         and (not ${verifiedOnly}::boolean or v.verified)
+        and not l.is_estimate
     ),
     scored as (
       select
         *,
-        least(greatest(bodyweight_kg, 40), 201.9)::double precision as bw,
         case
           when bodyweight_kg <= 65 then 'Up to 65kg'
           when bodyweight_kg <= 75 then '65-75kg'
@@ -456,13 +454,7 @@ export async function getLiftBoards(scope: BoardScope): Promise<LiftBoards> {
         *,
         case
           when movement = 'pullups' then reps::double precision
-          else (est_1rm_kg::double precision * 500) / (
-              -307.75076
-            +   24.0900756    * bw
-            +   -0.1918759221 * power(bw, 2)
-            +    0.0007391293 * power(bw, 3)
-            +   -0.000001093  * power(bw, 4)
-          )
+          else (est_1rm_kg::double precision * 500) / ${dotsDenominator}
         end as score
       from scored
     )

@@ -37,10 +37,8 @@ export function estimatedOneRepMax(weightKg: number, reps: number): number {
 /* DOTS                                                                */
 /* ------------------------------------------------------------------ */
 
-// Published IPF DOTS coefficients (2019), P(x) = a + bx + cx^2 + dx^3 + ex^4.
-// Verified against published worked examples — see scoring.test.mjs.
-// Nothing calls this with "female" today — the first gym was male-only —
-// but the coefficients stay so the maths is correct if that ever changes.
+// Published DOTS coefficients (2019), P(x) = a + bx + cx^2 + dx^3 + ex^4.
+// Verified against published worked examples — see scoring.test.ts.
 const DOTS_COEFFICIENTS: Record<Sex, [number, number, number, number, number]> = {
   male: [-307.75076, 24.0900756, -0.1918759221, 0.0007391293, -0.000001093],
   female: [-57.96288, 13.6175032, -0.1126655495, 0.0005158568, -0.0000010706],
@@ -50,7 +48,8 @@ const DOTS_COEFFICIENTS: Record<Sex, [number, number, number, number, number]> =
 // lower bound very light lifters get absurd scores; above the upper bound
 // the polynomial approaches an asymptote.
 const MIN_BODYWEIGHT_KG = 40;
-const MAX_BODYWEIGHT_KG = 201.9;
+const MAX_BODYWEIGHT_KG: Record<Sex, number> = { male: 201.9, female: 150 };
+
 
 /**
  * DOTS = liftedKg x 500 / P(bodyweightKg)
@@ -64,13 +63,13 @@ const MAX_BODYWEIGHT_KG = 201.9;
 export function dotsScore(
   liftedKg: number,
   bodyweightKg: number,
-  sex: Sex = "male",
+  sex: Sex,
 ): number {
   if (liftedKg <= 0 || bodyweightKg <= 0) return 0;
 
   const bw = Math.min(
     Math.max(bodyweightKg, MIN_BODYWEIGHT_KG),
-    MAX_BODYWEIGHT_KG,
+    MAX_BODYWEIGHT_KG[sex],
   );
   const [a, b, c, d, e] = DOTS_COEFFICIENTS[sex];
   const denominator = a + b * bw + c * bw ** 2 + d * bw ** 3 + e * bw ** 4;
@@ -78,6 +77,22 @@ export function dotsScore(
   if (denominator <= 0) return 0;
   return (liftedKg * 500) / denominator;
 }
+
+/**
+ * The same bottom half of the formula as SQL, for ranking in the database.
+ * Built from the constants above so the two can't drift apart. Expects
+ * columns named `sex` and `bodyweight_kg`. Cast to double precision so the
+ * arithmetic matches JavaScript's floats.
+ */
+function polynomialSql(sex: Sex): string {
+  const bw = `least(greatest(bodyweight_kg, ${MIN_BODYWEIGHT_KG}), ${MAX_BODYWEIGHT_KG[sex]})::double precision`;
+  return DOTS_COEFFICIENTS[sex]
+    .map((k, power) => `(${k})::double precision * power(${bw}, ${power})`)
+    .join(" + ");
+}
+export const DOTS_DENOMINATOR_SQL = `(case when sex = 'female'
+  then ${polynomialSql("female")}
+  else ${polynomialSql("male")} end)`;
 
 /* ------------------------------------------------------------------ */
 /* Weight classes                                                      */

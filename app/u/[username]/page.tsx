@@ -26,7 +26,7 @@ import {
   TOTAL_MOVEMENTS,
   summarise,
 } from "@/lib/lifters";
-import { doubtsBy, lifterByEmail, lifterByUsername, liftTitles, liftsFor, mostTrusted, rankFor, relationship } from "@/lib/cached";
+import { canDoubt, doubtsBy, lifterByEmail, lifterByUsername, liftTitles, liftsFor, mostTrusted, rankFor, relationship } from "@/lib/cached";
 import type { Movement } from "@/lib/movements";
 import { batchLabel } from "@/lib/batch";
 import { TRUST_LABEL, trustTier } from "@/lib/cosign";
@@ -120,6 +120,10 @@ async function Profile({ params }: { params: Params }) {
   const sameCollege =
     viewer?.college != null && viewer.college.id === lifter.college?.id;
   const canCosign = viewer !== null && !isOwner && sameCollege;
+  // Doubts are anonymous, so they also need a college email (canDoubtAt).
+  const viewerEmail = session?.user?.email;
+  const mayDoubt =
+    canCosign && !!viewerEmail && (await canDoubt(viewerEmail, viewer.college!.id));
   // Private to the viewer: the page never learns who else doubted.
   const [myDoubts, relation] = await Promise.all([
     canCosign
@@ -131,7 +135,7 @@ async function Profile({ params }: { params: Params }) {
       : null,
   ]);
 
-  const summary = summarise(lifts, lifter.bodyweightKg);
+  const summary = summarise(lifts, lifter.bodyweightKg, lifter.sex);
   const byMovement = new Map(lifts.map((l) => [l.movement, l]));
   // A disputed lift counts as not co-signed.
   const perLift = TOTAL_MOVEMENTS.map((m) => {
@@ -278,6 +282,11 @@ async function Profile({ params }: { params: Params }) {
               </div>
             </div>
           )}
+          {summary.dots !== null && summary.estimated.length > 0 && (
+            <p className="mt-3 text-[13px] text-chalk-dim">
+              Includes an estimated lift, so it isn&rsquo;t ranked.
+            </p>
+          )}
         </section>
 
         <div className="rise pt-8" style={{ "--i": 1 } as React.CSSProperties}>
@@ -295,14 +304,18 @@ async function Profile({ params }: { params: Params }) {
             if (!lift) return null;
             const isPullups = movement.id === "pullups";
             // Any number of people can vouch for a lift, each once.
-            const canAdd = canCosign && !lift.cosigners.some((c) => c.id === viewer?.id);
+            const canAdd = canCosign && !lift.isEstimate && !lift.cosigners.some((c) => c.id === viewer?.id);
             return (
               <div key={movement.id} className="border-b border-rule py-3">
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium">{movement.label}</p>
                     <p className="tnum mt-0.5 text-[13px] text-chalk-dim">
-                      {isPullups ? `${lift.reps} reps` : `${lift.weightKg} kg × ${lift.reps}`}
+                      {isPullups
+                        ? `${lift.reps} reps`
+                        : lift.isEstimate
+                          ? "Not lifted yet"
+                          : `${lift.weightKg} kg × ${lift.reps}`}
                     </p>
                   </div>
                   {lift.weightKg !== null && (
@@ -314,7 +327,7 @@ async function Profile({ params }: { params: Params }) {
                       {isPullups ? lift.reps : Number((lift.est1rmKg ?? 0).toFixed(1))}{!isPullups && <span className="ml-0.5 text-[12px] font-bold text-chalk-dim">kg</span>}
                     </p>
                     <p className="mt-1 text-[10px] leading-none text-chalk-faint">
-                      {isPullups ? "reps" : "est. 1RM"}
+                      {isPullups ? "reps" : lift.isEstimate ? "estimate" : "est. 1RM"}
                     </p>
                   </div>
                 </div>
@@ -340,7 +353,7 @@ async function Profile({ params }: { params: Params }) {
                   )}
                   {canAdd && !myDoubts.has(lift.id) ? (
                     <CosignButton liftId={lift.id} />
-                  ) : lift.cosigners.length === 0 ? (
+                  ) : lift.cosigners.length === 0 && !lift.isEstimate ? (
                     // Tap to learn what it means and how to fix it.
                     <button
                       type="button"
@@ -350,7 +363,8 @@ async function Profile({ params }: { params: Params }) {
                       unverified <span aria-hidden>?</span>
                     </button>
                   ) : null}
-                  {canAdd && (
+                  {/* Anyone can take back a doubt they already made. */}
+                  {canAdd && (mayDoubt || myDoubts.has(lift.id)) && (
                     <DoubtButton liftId={lift.id} doubted={myDoubts.has(lift.id)} />
                   )}
                 </div>

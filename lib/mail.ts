@@ -73,7 +73,7 @@ export async function sendWelcome(params: {
     ``,
     `Every number on Gym Rank is self-reported, so each lift starts as "unverified". Send that link to someone at ${collegeShort} who watched your set — one tap from them co-signs it. Get all three co-signed and you're on the global board too.`,
     ``,
-    `Your score is adjusted for bodyweight (DOTS), so a 60 kg lifter and a 90 kg lifter are compared fairly. Bodyweight itself is never shown — only your weight class.`,
+    `Your score is adjusted for bodyweight (DOTS), so a 60 kg lifter and a 90 kg lifter are compared fairly. Your page shows your weight class, not your bodyweight, though it can be worked out from your lifts and score.`,
     ``,
     `This is the only email Gym Rank sends. To delete your account, reply to this message.`,
     ``,
@@ -88,7 +88,7 @@ export async function sendWelcome(params: {
     <a href="${page}" style="color:#16130f;font-weight:700">${escape(page.replace(/^https?:\/\//, ""))}</a>
   </p>
   <p style="margin:0 0 16px">Every number on Gym Rank is self-reported, so each lift starts as <b>unverified</b>. Send that link to someone at ${escape(collegeShort)} who watched your set — one tap from them co-signs it. Get all three co-signed and you're on the global board too.</p>
-  <p style="margin:0 0 16px;color:#5a544b">Your score is adjusted for bodyweight (DOTS), so a 60&nbsp;kg lifter and a 90&nbsp;kg lifter are compared fairly. Bodyweight itself is never shown — only your weight class.</p>
+  <p style="margin:0 0 16px;color:#5a544b">Your score is adjusted for bodyweight (DOTS), so a 60&nbsp;kg lifter and a 90&nbsp;kg lifter are compared fairly. Your page shows your weight class, not your bodyweight, though it can be worked out from your lifts and score.</p>
   <p style="margin:24px 0 0;font-size:12px;color:#8a8378">This is the only email Gym Rank sends. To delete your account, reply to this message.</p>
 </div>`.trim();
 

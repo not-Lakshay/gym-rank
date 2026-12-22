@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { sql } from "./db";
 import type { College } from "./colleges";
-import { dotsScore, estimatedOneRepMax } from "./scoring";
+import { type Sex, dotsScore, estimatedOneRepMax } from "./scoring";
+import type { LiftChange } from "./validate";
 import { isDisputed } from "./cosign";
 
 export {
@@ -18,6 +19,8 @@ export type Lifter = {
   username: string;
   displayName: string;
   bodyweightKg: number;
+  /** Which DOTS formula scores them. Always 'male' until the app asks. */
+  sex: Sex;
   /** Null until they pick one; a lifter with no college is on no board. */
   college: College | null;
   /** LNMIIT only: the year they joined (2024 = Y24). Null otherwise. */
@@ -28,7 +31,7 @@ export type Lifter = {
 
 // A constant column list, not user input — the one case sql.unsafe is for.
 const lifterColumns = sql.unsafe(`
-  lf.id, lf.email, lf.username, lf.display_name, lf.bodyweight_kg, lf.batch_year, lf.avatar,
+  lf.id, lf.email, lf.username, lf.display_name, lf.bodyweight_kg, lf.sex, lf.batch_year, lf.avatar,
   c.id as college_id, c.slug as college_slug, c.name as college_name,
   c.short_name as college_short, c.city as college_city, c.state as college_state
 `);
@@ -40,6 +43,7 @@ function lifterFromRow(row: Record<string, unknown>): Lifter {
     username: row.username as string,
     displayName: row.display_name as string,
     bodyweightKg: num(row.bodyweight_kg),
+    sex: row.sex as Sex,
     batchYear: row.batch_year === null ? null : Number(row.batch_year),
     avatar: (row.avatar as string | null) ?? null,
     college:
@@ -63,6 +67,8 @@ export type Lift = {
   reps: number;
   est1rmKg: number | null;
   bodyweightKg: number;
+  /** A stand-in for a lift never done: not ranked, can't be co-signed. */
+  isEstimate: boolean;
   /** At least one co-sign. */
   verified: boolean;
   /** Everyone who co-signed it, first co-sign first. */
@@ -195,9 +201,10 @@ export async function getLiftById(liftId: string): Promise<{
   lifterId: string;
   movement: Movement;
   collegeId: number | null;
+  isEstimate: boolean;
 } | null> {
   const rows = await sql`
-    select l.id, l.lifter_id, l.movement, lf.college_id
+    select l.id, l.lifter_id, l.movement, l.is_estimate, lf.college_id
     from lifts l
     join lifters lf on lf.id = l.lifter_id
     where l.id = ${liftId}
@@ -209,6 +216,7 @@ export async function getLiftById(liftId: string): Promise<{
     lifterId: rows[0].lifter_id as string,
     movement: rows[0].movement as Movement,
     collegeId: rows[0].college_id === null ? null : Number(rows[0].college_id),
+    isEstimate: Boolean(rows[0].is_estimate),
   };
 }
 
@@ -226,10 +234,11 @@ export async function getLifterById(id: string): Promise<Lifter | null> {
 export async function getLiftsFor(lifterId: string): Promise<Lift[]> {
   // The lateral join pulls the entry this one replaced: the second-newest
   // history row for the same movement (the newest is the current lift
-  // itself, since every save writes history too).
+  // itself, since every save writes history too). Estimates are left out:
+  // "+20 kg since last entry" over a guess isn't progress.
   const rows = await sql`
     select
-      l.id, l.movement, l.weight_kg, l.reps, l.est_1rm_kg, l.bodyweight_kg,
+      l.id, l.movement, l.weight_kg, l.reps, l.est_1rm_kg, l.bodyweight_kg, l.is_estimate,
       coalesce((
         select json_agg(json_build_object('id', w.id, 'name', w.display_name)
                         order by c.created_at)
@@ -245,7 +254,7 @@ export async function getLiftsFor(lifterId: string): Promise<Lift[]> {
     left join lateral (
       select est_1rm_kg, reps
       from lift_history h
-      where h.lifter_id = l.lifter_id and h.movement = l.movement
+      where h.lifter_id = l.lifter_id and h.movement = l.movement and not h.is_estimate
       order by h.recorded_at desc, h.id desc
       offset 1 limit 1
     ) prev on true
@@ -254,7 +263,7 @@ export async function getLiftsFor(lifterId: string): Promise<Lift[]> {
   return rows.map((row) => {
     const movement = row.movement as Movement;
     const prevRaw =
-      movement === "pullups" ? row.prev_reps : row.prev_est_1rm_kg;
+      row.is_estimate ? null : movement === "pullups" ? row.prev_reps : row.prev_est_1rm_kg;
     const cosigners = row.cosigners as { id: string; name: string }[];
     return {
       id: row.id as string,
@@ -263,6 +272,7 @@ export async function getLiftsFor(lifterId: string): Promise<Lift[]> {
       reps: num(row.reps),
       est1rmKg: row.est_1rm_kg === null ? null : num(row.est_1rm_kg),
       bodyweightKg: num(row.bodyweight_kg),
+      isEstimate: Boolean(row.is_estimate),
       verified: cosigners.length > 0,
       cosigners,
       doubts: num(row.doubts),
@@ -274,13 +284,13 @@ export async function getLiftsFor(lifterId: string): Promise<Lift[]> {
 
 /**
  * Each lift's best-ever entry from history: est. 1RM, or reps for
- * pull-ups. What a new entry has to beat to be a PR.
+ * pull-ups. What a new entry has to beat to be a PR. A guess is no record.
  */
 export async function bestsFor(lifterId: string): Promise<Partial<Record<Movement, number>>> {
   const rows = await sql`
     select movement, max(est_1rm_kg) as best_kg, max(reps) as best_reps
     from lift_history
-    where lifter_id = ${lifterId}
+    where lifter_id = ${lifterId} and not is_estimate
     group by movement
   `;
   return Object.fromEntries(
@@ -305,7 +315,7 @@ export async function cosignLift(
   const rows = await sql`
     insert into lift_cosigns (lift_id, witness_id)
     select id, ${witnessId}::uuid from lifts
-    where id = ${liftId} and lifter_id <> ${witnessId}::uuid
+    where id = ${liftId} and lifter_id <> ${witnessId}::uuid and not is_estimate
     on conflict do nothing
     returning lift_id
   `;
@@ -328,6 +338,7 @@ export async function doubtLift(liftId: string, doubterId: string): Promise<numb
     select id, ${doubterId}::uuid from lifts
     where id = ${liftId} and lifter_id <> ${doubterId}::uuid
       and doubts_dismissed_at is null
+      and not is_estimate
       and not exists (
         select 1 from lift_cosigns c
         where c.lift_id = ${liftId} and c.witness_id = ${doubterId}::uuid
@@ -372,61 +383,64 @@ export async function removeLift(lifterId: string, movement: Movement): Promise<
   return rows.length > 0;
 }
 
-export async function saveLift(params: {
+/**
+ * Saves every changed lift in one transaction: all of it happens or none
+ * does. The Neon HTTP driver has no interactive transactions, but it runs
+ * a fixed list of statements as one, which is all this needs.
+ *
+ * A changed lift is a new claim, so every co-sign and doubt on the old
+ * number is void. History is append-only.
+ */
+export async function saveLifts(params: {
   lifterId: string;
-  movement: Movement;
-  weightKg: number | null;
-  reps: number;
   bodyweightKg: number;
+  changes: LiftChange[];
 }): Promise<void> {
-  const { lifterId, movement, weightKg, reps, bodyweightKg } = params;
+  const { lifterId, bodyweightKg, changes } = params;
+  if (changes.length === 0) return;
 
-  const est1rm =
-    movement === "pullups" || weightKg === null
-      ? null
-      : estimatedOneRepMax(weightKg, reps);
-
-  // A changed lift is a new claim, so every previous co-sign is void.
-  // Cleared BEFORE the new number is written: no transaction here, and a
-  // crash in between should lose co-signs on the old number, never leave
-  // them standing on a new one nobody witnessed.
-  await sql`
-    delete from lift_cosigns
-    where lift_id = (
-      select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
-    )
-  `;
-  // A new number is a new claim to doubt, too.
-  await sql`
-    delete from lift_doubts
-    where lift_id = (
-      select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
-    )
-  `;
-
-  await sql`
-    insert into lifts
-      (lifter_id, movement, weight_kg, reps, est_1rm_kg, bodyweight_kg)
-    values
-      (${lifterId}, ${movement}, ${weightKg}, ${reps}, ${est1rm}, ${bodyweightKg})
-    on conflict (lifter_id, movement) do update
-      set weight_kg     = excluded.weight_kg,
-          reps          = excluded.reps,
-          est_1rm_kg    = excluded.est_1rm_kg,
-          bodyweight_kg = excluded.bodyweight_kg,
-          recorded_at   = now(),
-          doubts_dismissed_at = null
-  `;
-
-  // Append-only. The Neon HTTP driver has no multi-statement transaction
-  // here, so a crash between the two writes loses a history row, not the
-  // lift — the acceptable direction to fail in.
-  await sql`
-    insert into lift_history
-      (lifter_id, movement, weight_kg, reps, est_1rm_kg, bodyweight_kg)
-    values
-      (${lifterId}, ${movement}, ${weightKg}, ${reps}, ${est1rm}, ${bodyweightKg})
-  `;
+  await sql.transaction(
+    changes.flatMap(({ movement, weightKg, reps, isEstimate }) => {
+      const est1rm =
+        movement === "pullups" || weightKg === null
+          ? null
+          : estimatedOneRepMax(weightKg, reps);
+      return [
+        sql`
+          delete from lift_cosigns
+          where lift_id = (
+            select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
+          )
+        `,
+        sql`
+          delete from lift_doubts
+          where lift_id = (
+            select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
+          )
+        `,
+        sql`
+          insert into lifts
+            (lifter_id, movement, weight_kg, reps, est_1rm_kg, bodyweight_kg, is_estimate)
+          values
+            (${lifterId}, ${movement}, ${weightKg}, ${reps}, ${est1rm}, ${bodyweightKg}, ${isEstimate})
+          on conflict (lifter_id, movement) do update
+            set weight_kg     = excluded.weight_kg,
+                reps          = excluded.reps,
+                est_1rm_kg    = excluded.est_1rm_kg,
+                bodyweight_kg = excluded.bodyweight_kg,
+                is_estimate   = excluded.is_estimate,
+                recorded_at   = now(),
+                doubts_dismissed_at = null
+        `,
+        sql`
+          insert into lift_history
+            (lifter_id, movement, weight_kg, reps, est_1rm_kg, bodyweight_kg, is_estimate)
+          values
+            (${lifterId}, ${movement}, ${weightKg}, ${reps}, ${est1rm}, ${bodyweightKg}, ${isEstimate})
+        `,
+      ];
+    }),
+  );
 }
 
 export async function recordEvent(
@@ -448,6 +462,8 @@ export type Summary = {
   totalKg: number | null;
   dots: number | null;
   missingForTotal: Movement[];
+  /** Scored lifts that are only estimates: a score, but no rank. */
+  estimated: Movement[];
 };
 
 /**
@@ -455,12 +471,13 @@ export type Summary = {
  * only exists once all three are entered. Partial entries still show their
  * own per-lift numbers.
  */
-export function summarise(lifts: Lift[], bodyweightKg: number): Summary {
+export function summarise(lifts: Lift[], bodyweightKg: number, sex: Sex): Summary {
   const byMovement = new Map(lifts.map((l) => [l.movement, l]));
+  const estimated = TOTAL_MOVEMENTS.filter((m) => byMovement.get(m)?.isEstimate);
   const missingForTotal = TOTAL_MOVEMENTS.filter((m) => !byMovement.has(m));
 
   if (missingForTotal.length > 0) {
-    return { totalKg: null, dots: null, missingForTotal };
+    return { totalKg: null, dots: null, missingForTotal, estimated };
   }
 
   const totalKg = TOTAL_MOVEMENTS.reduce(
@@ -470,8 +487,9 @@ export function summarise(lifts: Lift[], bodyweightKg: number): Summary {
 
   return {
     totalKg,
-    dots: dotsScore(totalKg, bodyweightKg),
+    dots: dotsScore(totalKg, bodyweightKg, sex),
     missingForTotal: [],
+    estimated,
   };
 }
 
@@ -605,7 +623,7 @@ export async function adminStats(): Promise<AdminStats> {
       (select count(*) from lifters) as lifters,
       (select count(*) from (
         select lifter_id from lifts
-        where movement in ('squat','bench','deadlift')
+        where movement in ('squat','bench','deadlift') and not is_estimate
         group by lifter_id having count(*) = 3
       ) t) as with_total,
       (select count(distinct college_id) from lifters where college_id is not null) as colleges,

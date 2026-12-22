@@ -7,7 +7,8 @@
 
 const KEY = "tryout";
 
-export type TriedSet = { kg: string; reps: string };
+/** `est`: filled in by "Never done it?", so it's saved as an estimate. */
+export type TriedSet = { kg: string; reps: string; est?: boolean };
 export type Tryout = {
   bodyweight: string;
   squat: TriedSet;
@@ -43,7 +44,7 @@ export function readTryout(): string | null {
 const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 8) : "");
 const set = (v: unknown): TriedSet => {
   const s = (v ?? {}) as Record<string, unknown>;
-  return { kg: text(s.kg), reps: text(s.reps) };
+  return { kg: text(s.kg), reps: text(s.reps), ...(s.est === true && { est: true }) };
 };
 
 export function parseTryout(raw: string | null): Tryout | null {

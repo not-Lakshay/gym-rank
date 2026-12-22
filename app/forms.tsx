@@ -23,7 +23,7 @@ import type { Lift } from "@/lib/lifters";
 // Type only: lib/friends pulls in the database client, which must stay server-side.
 import type { Relationship } from "@/lib/friends";
 import { STANDARD_BODYWEIGHTS, estimatedLift, noviceOneRepMax } from "@/lib/standards";
-import { estimatedOneRepMax } from "@/lib/scoring";
+import { type Sex, estimatedOneRepMax } from "@/lib/scoring";
 import { siteLabel } from "@/lib/site";
 import { clearTryout, parseTryout, readTryout } from "@/lib/tryout";
 import { AVATAR_SETS, avatarSrc } from "@/lib/avatars";
@@ -46,10 +46,12 @@ const initial: ActionState = { error: null };
   as a full page render instead.
 */
 
-type Row = { kg: string; reps: string };
+// `est`: the numbers came from "Never done it?". Typing over them clears it.
+type Row = { kg: string; reps: string; est?: boolean };
 const rowFrom = (lift: Lift | undefined): Row => ({
   kg: lift?.weightKg?.toString() ?? "",
   reps: lift?.reps?.toString() ?? "",
+  est: lift?.isEstimate ?? false,
 });
 
 // What they typed into a board's calculator before signing up
@@ -70,6 +72,7 @@ export function LiftsForm({
   standings,
   boardHref,
   bodyweightKg,
+  sex,
 }: {
   lifts: Partial<Record<Movement, Lift>>;
   /** Rank on each lift's college board, once entered. */
@@ -77,6 +80,7 @@ export function LiftsForm({
   /** The college board; each row links to its lift's tab. */
   boardHref: string;
   bodyweightKg: number;
+  sex: Sex;
 }) {
   const [state, action, pending] = useActionState(saveLiftsAction, initial);
   const stored = Object.fromEntries(MOVEMENTS.map((m) => [m.id, rowFrom(lifts[m.id])]));
@@ -90,14 +94,18 @@ export function LiftsForm({
   const [edits, setEdits] = useState<Record<string, Row>>({});
   const rows = { ...start, ...edits };
   // Each scored row's 1RM as typed (or saved), for the "Never done" estimates.
+  // Estimates are left out: a guess built on a guess drifts.
   const known = Object.fromEntries(
     TOTAL_MOVEMENTS.map((m) => [
       m,
-      estimatedOneRepMax(Number(rows[m].kg), Number(rows[m].reps)) || 0,
+      rows[m].est ? 0 : estimatedOneRepMax(Number(rows[m].kg), Number(rows[m].reps)) || 0,
     ]),
   ) as Partial<Record<Movement, number>>;
   const dirty = MOVEMENTS.some(
-    (m) => rows[m.id].kg !== stored[m.id].kg || rows[m.id].reps !== stored[m.id].reps,
+    (m) =>
+      rows[m.id].kg !== stored[m.id].kg ||
+      rows[m.id].reps !== stored[m.id].reps ||
+      !!rows[m.id].est !== !!stored[m.id].est,
   );
   // Co-signed lifts whose numbers changed: saving voids their co-signs.
   // Compared as numbers, like the server does, so "100" → "100.0" isn't a change.
@@ -170,6 +178,7 @@ export function LiftsForm({
           standing={TOTAL_MOVEMENTS.includes(movement.id) ? standings[movement.id] ?? null : null}
           boardHref={`${boardHref}?tab=${movement.id}`}
           bodyweightKg={bodyweightKg}
+          sex={sex}
           known={known}
           row={rows[movement.id]}
           onChange={(row) => {
@@ -303,6 +312,7 @@ function LiftRow({
   standing,
   boardHref,
   bodyweightKg,
+  sex,
   known,
   row,
   onChange,
@@ -313,6 +323,7 @@ function LiftRow({
   standing: { rank: number; of: number } | null;
   boardHref: string;
   bodyweightKg: number;
+  sex: Sex;
   known: Partial<Record<Movement, number>>;
   row: Row;
   onChange: (row: Row) => void;
@@ -336,6 +347,11 @@ function LiftRow({
                 optional
               </span>
             )}
+            {existing?.isEstimate && (
+              <span className="rounded-sm border border-rule px-1 text-[10px] font-bold uppercase leading-[1.4] tracking-wide text-chalk-faint">
+                estimate
+              </span>
+            )}
             {pr && (
               <>
                 <Stamp />
@@ -350,7 +366,9 @@ function LiftRow({
                 {isPullups ? existing.reps : Number((existing.est1rmKg ?? 0).toFixed(1))}
               </span>
               <span className="text-[12px] font-bold text-chalk-dim">{isPullups ? "reps" : "kg"}</span>
-              {!isPullups && <span className="text-[11px] text-chalk-faint">est. 1RM</span>}
+              {!isPullups && !existing.isEstimate && (
+                <span className="text-[11px] text-chalk-faint">est. 1RM</span>
+              )}
             </span>
           )}
           {/* The small print, joined by dots: change, witnesses, board rank. */}
@@ -396,7 +414,7 @@ function LiftRow({
             min="1"
             max={movement.maxKg ?? undefined}
             value={row.kg}
-            onChange={(e) => onChange({ ...row, kg: e.target.value })}
+            onChange={(e) => onChange({ kg: e.target.value, reps: row.reps })}
             placeholder="kg"
             aria-label={`${movement.label} weight in kg`}
             className={`${field} ${vanishing ? "vanish-value" : ""}`}
@@ -411,20 +429,37 @@ function LiftRow({
           min="1"
           max="100"
           value={row.reps}
-          onChange={(e) => onChange({ ...row, reps: e.target.value })}
+          onChange={(e) => onChange({ kg: row.kg, reps: e.target.value })}
           placeholder="reps"
           aria-label={`${movement.label} reps`}
           className={`${field} ${vanishing ? "vanish-value" : ""}`}
         />
       </div>
 
+      {row.est && (
+        <>
+          <input type="hidden" name={`${movement.id}.est`} value="1" />
+          <p className="mt-2 text-[12px] leading-relaxed text-chalk-dim">
+            An estimate, so it isn&rsquo;t ranked. Enter your real set once
+            you&rsquo;ve done one.{" "}
+            <button
+              type="button"
+              onClick={() => onChange({ kg: row.kg, reps: row.reps })}
+              className="press min-h-8 underline underline-offset-4 hover:text-chalk"
+            >
+              I&rsquo;ve lifted exactly this
+            </button>
+          </p>
+        </>
+      )}
       {movement.id === "overhead_press" && <ShoulderPress />}
-      {!optional && !existing && (
+      {!optional && !existing && !row.est && (
         <NeverDone
           movement={movement}
           bodyweightKg={bodyweightKg}
+          sex={sex}
           known={known}
-          onUse={(kg) => onChange({ kg: String(kg), reps: "1" })}
+          onUse={(kg) => onChange({ kg: String(kg), reps: "1", est: true })}
         />
       )}
       {existing && (
@@ -565,16 +600,18 @@ function TrashIcon() {
 function NeverDone({
   movement,
   bodyweightKg,
+  sex,
   known,
   onUse,
 }: {
   movement: (typeof MOVEMENTS)[number];
   bodyweightKg: number;
+  sex: Sex;
   /** 1RMs from the other rows, typed or saved. */
   known: Partial<Record<Movement, number>>;
   onUse: (kg: number) => void;
 }) {
-  const estimate = estimatedLift(movement.id, bodyweightKg, known);
+  const estimate = estimatedLift(movement.id, bodyweightKg, known, sex);
   if (estimate === null) return null;
   const mine = estimate.kg;
   const name = movement.label.toLowerCase();
@@ -590,14 +627,15 @@ function NeverDone({
           <p className="text-[12px] leading-relaxed text-chalk-dim">
             From your {fromNames}, you&rsquo;d likely manage about{" "}
             <span className="tnum font-bold text-chalk">{mine} kg</span> for one.
-            Use it to get a score now, and replace it once you&rsquo;ve done the
-            lift.
+            Use it to see a rough score now. It&rsquo;s marked as an estimate and
+            isn&rsquo;t ranked until you enter a real set.
           </p>
         ) : (
           <>
             <p className="text-[12px] leading-relaxed text-chalk-dim">
-              Typical one-rep max for a beginner, by bodyweight. Use yours to get
-              a score now, and replace it once you&rsquo;ve done the lift.
+              Typical one-rep max for a beginner, by bodyweight. Use yours to see
+              a rough score now. It&rsquo;s marked as an estimate and isn&rsquo;t
+              ranked until you enter a real set.
             </p>
             <table className="tnum mt-2 w-full text-[12px]">
               <thead>
@@ -610,7 +648,7 @@ function NeverDone({
                 {STANDARD_BODYWEIGHTS.map((bw) => (
                   <tr key={bw} className="border-t border-rule text-chalk-dim">
                     <td className="py-1">{bw} kg</td>
-                    <td className="py-1 text-right">{noviceOneRepMax(movement.id, bw)} kg</td>
+                    <td className="py-1 text-right">{noviceOneRepMax(movement.id, bw, sex)} kg</td>
                   </tr>
                 ))}
                 <tr className="border-t border-rule font-bold text-chalk">
@@ -874,6 +912,10 @@ export function ProfileForm({
           }}
           className={`${field} w-full text-left`}
         />
+        <span className="text-[12px] leading-relaxed text-chalk-faint">
+          Not displayed, but your lifts and score are public, and someone
+          could work it out from them.
+        </span>
       </label>
 
       <AvatarPicker name={defaultName} current={defaultAvatar} />

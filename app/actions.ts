@@ -5,7 +5,7 @@ import { DATA_TAG, notificationsTag } from "@/lib/cached";
 import { auth, signIn, signOut } from "@/auth";
 import { avatarFrom } from "@/lib/avatars";
 import { BATCH_COLLEGE, batchOptions } from "@/lib/batch";
-import { collegeForEmail, getCollegeBySlug } from "@/lib/colleges";
+import { canDoubtAt, collegeForEmail, getCollegeBySlug } from "@/lib/colleges";
 import { getRankFor } from "@/lib/leaderboard";
 import {
   MOVEMENTS,
@@ -21,7 +21,7 @@ import {
   isUsernameTaken,
   recordEvent,
   removeLift,
-  saveLift,
+  saveLifts,
   undoubtLift,
   upsertProfile,
 } from "@/lib/lifters";
@@ -267,9 +267,10 @@ export async function saveLiftsAction(
   ]);
   const before = card?.dots ?? null;
 
+  await saveLifts({ lifterId: lifter.id, bodyweightKg: lifter.bodyweightKg, changes });
   for (const change of changes) {
-    await saveLift({ lifterId: lifter.id, ...change, bodyweightKg: lifter.bodyweightKg });
-    await recordEvent(`lift_saved:${change.movement}`, lifter.id);
+    const kind = change.isEstimate ? "lift_estimated" : "lift_saved";
+    await recordEvent(`${kind}:${change.movement}`, lifter.id);
   }
 
   let passed: string[] = [];
@@ -338,6 +339,7 @@ export async function cosignLiftAction(
   if (!witness.college || lift.collegeId !== witness.college.id) {
     return fail("Co-signs come from lifters at the same college.");
   }
+  if (lift.isEstimate) return fail("That's an estimate, not a lift anyone did.");
 
   const done = await cosignLift(liftId, witness.id);
   // The owner and same-college checks passed above, so a no-op insert
@@ -386,6 +388,9 @@ export async function doubtLiftAction(
   if (lift.lifterId === doubter.id) return fail("That's your own lift.");
   if (!doubter.college || lift.collegeId !== doubter.college.id) {
     return fail("Only lifters at the same college can doubt a lift.");
+  }
+  if (!(await canDoubtAt(email, doubter.college.id))) {
+    return fail(`Sign in with your ${doubter.college.shortName} email to doubt a lift.`);
   }
 
   const count = await doubtLift(liftId, doubter.id);

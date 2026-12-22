@@ -30,14 +30,17 @@ check("600kg total @ 90kg male", dotsScore(600, 90, "male"), 387.96);
 check("320kg total @ 60kg female", dotsScore(320, 60, "female"), 354.73);
 
 console.log("\n--- DOTS behaviour ---");
-check("zero lift scores zero", dotsScore(0, 80), 0);
-check("zero bodyweight scores zero", dotsScore(100, 0), 0);
+check("zero lift scores zero", dotsScore(0, 80, "male"), 0);
+check("zero bodyweight scores zero", dotsScore(100, 0, "male"), 0);
 // Below 40kg the polynomial misbehaves, so bodyweight is clamped.
 check(
   "very light lifter is clamped",
-  dotsScore(100, 20),
-  dotsScore(100, 40),
+  dotsScore(100, 20, "male"),
+  dotsScore(100, 40, "male"),
 );
+
+// The women's curve is fitted up to 150 kg.
+check("heavy woman is clamped", dotsScore(300, 180, "female"), dotsScore(300, 150, "female"));
 
 console.log("\n--- estimated 1RM (Epley) ---");
 check("a single is the 1RM", estimatedOneRepMax(100, 1), 100);

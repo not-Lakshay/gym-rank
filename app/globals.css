@@ -454,6 +454,9 @@ h1,
 }
 .roll-d::before {
   content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  /* Again with empty alt text, so screen readers skip the reel and read
+     only the real digit. Browsers without the syntax keep the line above. */
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";
   position: absolute;
   top: 0;
   left: 0;

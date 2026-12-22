@@ -736,7 +736,9 @@ export function Footer({ i = 6 }: { i?: number }) {
       className="rise mt-14 border-t border-rule pt-3"
       style={{ "--i": i } as React.CSSProperties}
     >
-      <p className="flex flex-wrap items-center gap-x-1 text-chalk-faint">
+      {/* A div, not a p: ReportProblem holds a popover div, and a div inside a p
+          is invalid HTML that breaks hydration. */}
+      <div className="flex flex-wrap items-center gap-x-1 text-chalk-faint">
         <Link href="/scoring" className={footerLink}>
           How scoring works
         </Link>
@@ -750,7 +752,7 @@ export function Footer({ i = 6 }: { i?: number }) {
         </Link>
         <span aria-hidden>·</span>
         <ReportProblem className={footerLink} />
-      </p>
+      </div>
     </footer>
   );
 }

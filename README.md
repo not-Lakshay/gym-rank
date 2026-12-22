@@ -63,9 +63,21 @@ coefficients are verified in `lib/scoring.test.ts` against worked examples
 from outside this codebase — a test that only checks the code agrees with
 itself proves nothing.
 
-The formula lives in two places: TypeScript for display, SQL for ranking.
-Two copies of a formula drift, so `scripts/check-scoring-parity.mjs` asserts
-they agree to within 1e-9, including at the bodyweight clamp boundaries.
+DOTS has separate men's and women's coefficients. The app uses the men's for
+everyone today. The scoring already supports both (`lifters.sex`), but the
+sign-up form doesn't ask yet.
+
+The formula runs in two places: TypeScript for display, SQL for ranking. The
+SQL is generated from the TypeScript constants, and
+`scripts/check-scoring-parity.mjs` asserts Postgres gets the same answer to
+within 1e-9, including at the bodyweight clamp boundaries.
+
+### A guess is not a lift
+
+Someone who has never deadlifted can fill in an estimate and see a rough
+score. It is stored with `lifts.is_estimate`, labelled wherever it shows, and
+kept off every board until a real set replaces it. It also can't be co-signed
+or count as a PR.
 
 ### Weight × reps, not a one-rep max
 
@@ -100,9 +112,10 @@ that's what the board ranks. `lift_history` is append-only and gets a row on
 every save. Without it, each save erased the number it replaced and there
 was nothing to come back for; with it, the profile page shows "+5.0 kg since
 last entry", and a progression view is a query away rather than a schema
-change. The two writes aren't in one transaction (the Neon HTTP driver
-doesn't offer one here); a failure between them loses a history row, not
-the lift, which is the right direction to fail in.
+change. A save (clear the old co-signs, write the lift, append the history
+row) is one transaction, so it all happens or none of it does. The Neon HTTP
+driver has no interactive transactions, but `sql.transaction([...])` runs a
+fixed list of statements as one, which is enough.
 
 ### Co-signing, by someone else
 
@@ -117,6 +130,11 @@ they watched. That adds a row to `lift_cosigns`, and their name shows next
 to the lift. Any number of people can co-sign one set, each once. The owner
 can't co-sign their own sets — the server checks, not just the UI — and
 editing a lift clears its co-signs, because a changed number is a new claim.
+
+Anyone at the college can co-sign, whatever email they signed up with. That
+means spare Gmail accounts could fake a co-sign, but requiring college emails
+would stop far more real witnesses than cheats. Doubts do need a college email:
+they're anonymous, and two of them can knock someone off the global board.
 
 Once squat, bench and deadlift are all co-signed, the lifter is *fully*
 co-signed if one person witnessed all three, and *partially* co-signed if it
@@ -184,10 +202,13 @@ A server action that throws renders Next's error boundary — a crash screen —
 which is the wrong answer to someone typing 500 in a kilo box. Actions return
 `{ error }` and the forms show it under the field via `useActionState`.
 
-### Bodyweight is never shown
+### Bodyweight isn't displayed, but it isn't secret
 
-It's needed to score and nothing else, so only the weight class band is
-displayed. Class boards appear once a class has three lifters; below that
+Only the weight class band is displayed. But the lifts, the score and the
+formula are all public, so the formula can be solved for bodyweight, to
+within a few hundred grams. Hiding the score or the lifts would gut the
+board, so the app says this plainly on the form and the privacy page rather
+than promising a secrecy it can't deliver. Class boards appear once a class has three lifters; below that
 they are a repeat of the overall board, not a ranking. The palette follows from this: weight classes take their Olympic
 plate colour (10kg green, 15kg yellow, 20kg blue, 25kg red), ascending the
 way a loaded bar reads, so the colour carries information instead of
@@ -260,6 +281,8 @@ db/
 scripts/
   migrate.mjs               applies schema.sql, seeds colleges
   check-scoring-parity.mjs  asserts SQL and TypeScript agree
+  results.mjs               prints the Results table from the database
+  test.mjs                  runs every lib/*.test.ts (npm test)
 ```
 
 Session reads sit behind `<Suspense>` boundaries: with Cache Components
@@ -285,8 +308,8 @@ enabled, reading `cookies()` outside one is a build error.
 
 ## Results
 
-_To be filled at the end of the run. Metrics tracked in the `events` table:
-signups, profile completion, lift entries, return visits._
+_Print this table with live numbers:_
+`node --env-file=.env.local scripts/results.mjs`
 
 | Metric | Count |
 |---|---|
@@ -294,7 +317,7 @@ signups, profile completion, lift entries, return visits._
 | Entered at least one lift | |
 | Completed squat, bench and deadlift | |
 | Had at least one lift co-signed | |
-| Returned after the first session | |
+| Saved something on two or more different days | |
 
 ---
 
@@ -304,7 +327,7 @@ signups, profile completion, lift entries, return visits._
 npm install
 cp .env.example .env.local     # DATABASE_URL, AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET
 node --env-file=.env.local scripts/migrate.mjs
-for f in lib/*.test.ts; do node "$f" || break; done
+npm test
 npm run dev
 ```
 
@@ -335,5 +358,5 @@ script. It upserts on slug, so renames and extra domains go the same way.
 
 ## Privacy
 
-Bodyweight and email address are never shown publicly. Data is deleted on
-request. See [/privacy](https://getgymrank.vercel.app/privacy).
+Email addresses are never shown publicly. Bodyweight isn't displayed but can
+be worked out from a public score. Data is deleted on request. See [/privacy](https://getgymrank.vercel.app/privacy).

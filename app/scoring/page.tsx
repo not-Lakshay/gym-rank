@@ -66,10 +66,9 @@ export default function ScoringPage() {
         </Formula>
         <p className={body}>
           <span className="text-chalk">a</span> to{" "}
-          <span className="text-chalk">e</span> are fixed constants, the same
-          for every lifter — the coefficients that make the curve pass through
-          the middle of real competition results. These are the men&rsquo;s
-          values, which is what this board uses.
+          <span className="text-chalk">e</span> are fixed constants, fitted to
+          real competition results. These are the men&rsquo;s values, which is what this
+          board uses for now.
         </p>
         <Formula>
           a = &minus;307.75076
@@ -104,8 +103,13 @@ export default function ScoringPage() {
           enter the score. DOTS is defined on the big three only.
         </p>
         <p className={body}>
+          If you&rsquo;ve never done a lift, you can fill in an estimate to see
+          a rough score. Estimates are marked, and you aren&rsquo;t ranked
+          until all three are real.
+        </p>
+        <p className={body}>
           Numbers are self-reported. &ldquo;Co-signed&rdquo; means another
-          lifter on the board watched the set and vouched for it from your
+          lifter at your college watched the set and vouched for it from your
           page.
         </p>
       </Section>

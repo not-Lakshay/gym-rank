@@ -13,12 +13,11 @@ import {
   validateBodyweight,
   validateLift,
 } from "@/lib/validate";
-import { saveTryout } from "@/lib/tryout";
+import { type TriedSet, saveTryout } from "@/lib/tryout";
 import { estimatedLift } from "@/lib/standards";
 import { field, hintSummary } from "./forms";
 
-type Set = { kg: string; reps: string };
-const empty: Set = { kg: "", reps: "" };
+const empty: TriedSet = { kg: "", reps: "" };
 
 /*
   Try-before-you-sign-in. The scoring is pure arithmetic that already runs
@@ -38,7 +37,7 @@ export function Calculator({
   signInForm: React.ReactNode;
 }) {
   const [bw, setBw] = useState("");
-  const [sets, setSets] = useState<Record<"squat" | "bench" | "deadlift", Set>>({
+  const [sets, setSets] = useState<Record<"squat" | "bench" | "deadlift", TriedSet>>({
     squat: empty,
     bench: empty,
     deadlift: empty,
@@ -86,7 +85,9 @@ export function Calculator({
     error === null &&
     validateBodyweight(bodyweight) === null &&
     lifts.every((m) => oneRm[m] > 0);
-  const dots = complete ? dotsScore(total, bodyweight) : null;
+  const dots = complete ? dotsScore(total, bodyweight, "male") : null;
+  // A score with a guess in it isn't ranked on the real board either.
+  const estimated = lifts.some((m) => sets[m].est);
   const filled =
     (validateBodyweight(bodyweight) === null && bw.trim() !== "" ? 1 : 0) +
     lifts.filter((m) => oneRm[m] > 0).length;
@@ -102,11 +103,16 @@ export function Calculator({
     if (sets[m].kg !== "" || sets[m].reps !== "") return null;
     if (bw.trim() === "" || validateBodyweight(bodyweight) !== null)
       return null;
-    return estimatedLift(m, bodyweight, oneRm)?.kg ?? null;
+    // Only from real numbers: a guess built on a guess drifts.
+    const real = Object.fromEntries(
+      lifts.filter((l) => !sets[l].est).map((l) => [l, oneRm[l]]),
+    );
+    return estimatedLift(m, bodyweight, real, "male")?.kg ?? null;
   }
 
-  function update(m: keyof typeof sets, key: keyof Set, value: string) {
-    setSets((s) => ({ ...s, [m]: { ...s[m], [key]: value } }));
+  // Typing over an estimate makes it a real entry.
+  function update(m: keyof typeof sets, key: "kg" | "reps", value: string) {
+    setSets((s) => ({ ...s, [m]: { ...s[m], [key]: value, est: false } }));
   }
 
   // The caller frames it (a card, a heading); this is just the sums.
@@ -148,7 +154,7 @@ export function Calculator({
               <span className="block text-[14px] font-medium">{label}</span>
               {oneRm[id] > 0 && (
                 <span className="tnum text-[11px] text-chalk-faint">
-                  est. 1RM {oneRm[id].toFixed(1)} kg
+                  {sets[id].est ? "estimate" : "est. 1RM"} {oneRm[id].toFixed(1)} kg
                 </span>
               )}
               {/* Quiet on purpose: only while the row is empty and bodyweight
@@ -159,7 +165,7 @@ export function Calculator({
                   onClick={() =>
                     setSets((s) => ({
                       ...s,
-                      [id]: { kg: String(beginner(id)), reps: "1" },
+                      [id]: { kg: String(beginner(id)), reps: "1", est: true },
                     }))
                   }
                   className={`${hintSummary} tnum mt-0.5 block text-left`}
@@ -216,7 +222,7 @@ export function Calculator({
               {dots.toFixed(1)}
             </p>
             <p className="tnum mt-2 text-[13px] text-chalk-dim">
-              #{rank} of {of}
+              {estimated ? "Rough score, not ranked" : `#${rank} of ${of}`}
               <span className="text-chalk-faint">
                 {" "}
                 · {total.toFixed(0)} kg total · {weightClassFor(bodyweight)}

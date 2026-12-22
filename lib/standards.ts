@@ -3,26 +3,28 @@
   lifter who has never squatted (say) can still get a DOTS score.
 
   Novice-level strength standards, as multiples of bodyweight: roughly what
-  an active, untrained man lifts after a few weeks of learning the lift.
+  an active, untrained person lifts after a few weeks of learning the lift.
   Commonly cited figures, not a measured study — good enough to stand in
   for a lift you have not done, and easy to beat once you do it.
 */
 import { MOVEMENTS, type Movement } from "./movements.ts";
+import type { Sex } from "./scoring.ts";
 
-// shortcut: male ratios only, matching the male-only DOTS in lib/scoring.ts;
-// add female ratios when the app scores women.
-const NOVICE_MULTIPLE: Partial<Record<Movement, number>> = {
-  squat: 1.0,
-  bench: 0.75,
-  deadlift: 1.25,
+const NOVICE_MULTIPLE: Record<Sex, Partial<Record<Movement, number>>> = {
+  male: { squat: 1.0, bench: 0.75, deadlift: 1.25 },
+  female: { squat: 0.75, bench: 0.5, deadlift: 1.0 },
 };
 
 /** The bodyweights the table lists, in kg. */
 export const STANDARD_BODYWEIGHTS = [50, 60, 70, 80, 90, 100];
 
 /** Typical novice 1RM in kg, rounded to a loadable 2.5 kg. Null for lifts without a standard. */
-export function noviceOneRepMax(movement: Movement, bodyweightKg: number): number | null {
-  const multiple = NOVICE_MULTIPLE[movement];
+export function noviceOneRepMax(
+  movement: Movement,
+  bodyweightKg: number,
+  sex: Sex,
+): number | null {
+  const multiple = NOVICE_MULTIPLE[sex][movement];
   if (multiple === undefined) return null;
   return Math.round((bodyweightKg * multiple) / 2.5) * 2.5;
 }
@@ -38,19 +40,20 @@ export function estimatedLift(
   movement: Movement,
   bodyweightKg: number,
   known: Partial<Record<Movement, number>>,
+  sex: Sex,
 ): { kg: number; from: Movement[] } | null {
-  const target = NOVICE_MULTIPLE[movement];
+  const multiples = NOVICE_MULTIPLE[sex];
+  const target = multiples[movement];
   if (target === undefined) return null;
-  const from = (Object.keys(NOVICE_MULTIPLE) as Movement[]).filter(
+  const from = (Object.keys(multiples) as Movement[]).filter(
     (m) => m !== movement && (known[m] ?? 0) > 0,
   );
   if (from.length === 0) {
-    return { kg: noviceOneRepMax(movement, bodyweightKg)!, from };
+    return { kg: noviceOneRepMax(movement, bodyweightKg, sex)!, from };
   }
-  // 0.9: a saved guess counts on the board like a real lift, so keep it a
-  // little under what they'd likely pull, easy to beat once they do it.
+  // 0.9: a little under what they'd likely pull, easy to beat once they do it.
   const raw =
-    (0.9 * from.reduce((sum, m) => sum + (known[m]! * target) / NOVICE_MULTIPLE[m]!, 0)) /
+    (0.9 * from.reduce((sum, m) => sum + (known[m]! * target) / multiples[m]!, 0)) /
     from.length;
   // Never past the plausibility cap, whatever was typed into the other rows,
   // and never "0 kg" while a tiny number is mid-typing in another row.

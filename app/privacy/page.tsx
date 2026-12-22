@@ -71,10 +71,17 @@ export default function PrivacyPage() {
         </p>
         <p className={muted}>
           <strong className="font-medium text-chalk">
-            Your bodyweight and your email address are never shown publicly.
+            Your bodyweight isn&rsquo;t displayed, but it can be worked out.
           </strong>{" "}
-          Bodyweight is used only to calculate your score, and only the weight
-          class band it falls into is displayed.
+          Your page shows only your weight class. But your lifts and your score
+          are public, and so is the formula that links them, so anyone who does
+          the maths can get close to your exact bodyweight. If you&rsquo;re not comfortable with that, don&rsquo;t
+          add your lifts.
+        </p>
+        <p className={muted}>
+          <strong className="font-medium text-chalk">
+            Your email address is never shown publicly.
+          </strong>
         </p>
         <p className={muted}>
           <strong className="font-medium text-chalk">Co-signs are counted publicly.</strong>{" "}

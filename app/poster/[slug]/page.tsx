@@ -184,8 +184,8 @@ async function Poster({
         </ol>
 
         <p className="poster-note">
-          The best squat, bench and deadlift at {name} each hold the #1 title. A lift only
-          counts once someone who watched it co-signs it.
+          The best squat, bench and deadlift at {name} can each earn a #1 title, once
+          someone who watched the lift co-signs it.
         </p>
 
         <p className="poster-foot">

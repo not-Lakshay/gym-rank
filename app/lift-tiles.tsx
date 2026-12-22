@@ -1,5 +1,6 @@
 import { PLATES, platesPerSide } from "@/lib/plates";
 import { TOTAL_MOVEMENTS, type Movement } from "@/lib/movements";
+import type { Sex } from "@/lib/scoring";
 import { Roll } from "@/app/roll";
 
 /*
@@ -24,7 +25,7 @@ const LABEL: Record<Movement, string> = {
 
 const color = (m: Movement) => `var(--lift-${m})`;
 
-type Lift = { weightKg: number | null; reps: number; est1rmKg?: number | null };
+type Lift = { weightKg: number | null; reps: number; est1rmKg?: number | null; isEstimate?: boolean };
 
 function TitleMark() {
   return <span className="font-extrabold text-[var(--gold)]">#1</span>;
@@ -59,7 +60,7 @@ export function LiftTiles({
               {kg === null ? "—" : <Roll value={kg} decimals={Number.isInteger(kg) ? 0 : 1} delayMs={i * 150} />}
             </p>
             <p className="tnum mt-1 text-[12px] text-chalk-dim">
-              {lift && kg !== null ? `kg × ${lift.reps}` : "not entered"}
+              {lift && kg !== null ? (lift.isEstimate ? "kg estimate" : `kg × ${lift.reps}`) : "not entered"}
             </p>
             <span aria-hidden className="mt-2 flex h-4 items-end justify-center gap-[2px]">
               {plates.map((weight, j) => {
@@ -87,30 +88,30 @@ export function LiftTiles({
 
 /**
  * Bodyweight multiples for a 1RM that's strong for a college lifter: a
- * target to fill toward, not a judgement. shortcut: one set for everyone,
- * not split by sex; split it if the tiles start to feel unfair.
+ * target to fill toward, not a judgement.
  */
-export const GOAL_X_BW: Partial<Record<Movement, number>> = {
-  squat: 2,
-  bench: 1.5,
-  deadlift: 2.5,
+export const GOAL_X_BW: Record<Sex, Partial<Record<Movement, number>>> = {
+  male: { squat: 2, bench: 1.5, deadlift: 2.5 },
+  female: { squat: 1.5, bench: 1, deadlift: 2 },
 };
 
 export function GoalTiles({
   lifts,
   titles,
   bodyweightKg,
+  sex,
 }: {
   lifts: Map<string, Lift>;
   titles: Movement[];
   bodyweightKg: number;
+  sex: Sex;
 }) {
   if (!TOTAL_MOVEMENTS.some((m) => lifts.get(m)?.est1rmKg)) return null;
   return (
     <div className="grid grid-cols-3 gap-2">
       {TOTAL_MOVEMENTS.map((m, i) => {
         const est = lifts.get(m)?.est1rmKg ?? null;
-        const goal = GOAL_X_BW[m]!;
+        const goal = GOAL_X_BW[sex][m]!;
         const ratio = est === null ? 0 : est / bodyweightKg;
         const fill = Math.min(ratio / goal, 1);
         const isTitle = titles.includes(m);
@@ -135,7 +136,7 @@ export function GoalTiles({
               {est === null ? "—" : Number(est.toFixed(1))}
             </p>
             <p className="tnum relative mt-1 text-[12px] text-chalk-dim">
-              {est === null ? "not entered" : "kg est. 1RM"}
+              {est === null ? "not entered" : lifts.get(m)?.isEstimate ? "kg estimate" : "kg est. 1RM"}
             </p>
             <p className="tnum relative mt-1.5 text-[10px] font-bold text-chalk">
               {est === null ? "" : `${ratio.toFixed(2)}× / ${goal}× BW${fill >= 1 ? " ✓" : ""}`}

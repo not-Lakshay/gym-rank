@@ -135,8 +135,8 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
           </h1>
           <p className="mt-2 text-[13px] leading-relaxed text-chalk-dim">
             Your college decides which board you are on. Bodyweight is what
-            makes the scores comparable — it is never shown to anyone, only
-            the class it falls into.
+            makes the scores comparable; your page shows only the class it
+            falls into.
           </p>
           <div className="pt-6">
             <ProfileForm
@@ -280,7 +280,7 @@ function LifterView({
   myTitles: Movement[];
   editForm: React.ReactNode;
 }) {
-  const summary = summarise(lifts, lifter.bodyweightKg);
+  const summary = summarise(lifts, lifter.bodyweightKg, lifter.sex);
   const byMovement = new Map(lifts.map((l) => [l.movement, l]));
   // A disputed lift counts as not co-signed.
   const perLift = TOTAL_MOVEMENTS.map((m) => {
@@ -368,6 +368,17 @@ function LifterView({
                 · {summary.totalKg?.toFixed(0)} kg total
               </span>
             </p>
+
+            {summary.estimated.length > 0 && (
+              <p className="mt-3 text-[13px] leading-relaxed text-chalk-dim">
+                A rough score: your{" "}
+                {summary.estimated
+                  .map((m) => MOVEMENTS.find((x) => x.id === m)?.label.toLowerCase())
+                  .join(" and ")}{" "}
+                {summary.estimated.length === 1 ? "is an estimate" : "are estimates"}.
+                Enter a real set to get on the {college.shortName} board.
+              </p>
+            )}
 
             {tier && (
               <button
@@ -490,7 +501,7 @@ function LifterView({
       </section>
 
       <div className="rise pt-8" style={{ "--i": 2 } as React.CSSProperties}>
-        <GoalTiles lifts={byMovement} titles={myTitles} bodyweightKg={lifter.bodyweightKg} />
+        <GoalTiles lifts={byMovement} titles={myTitles} bodyweightKg={lifter.bodyweightKg} sex={lifter.sex} />
       </div>
 
       {/* Folded away once there's something in it, so the page reads at a glance. */}
@@ -514,6 +525,7 @@ function LifterView({
           standings={standings}
           boardHref={`/c/${college.slug}`}
           bodyweightKg={lifter.bodyweightKg}
+          sex={lifter.sex}
         />
       </Drawer>
 

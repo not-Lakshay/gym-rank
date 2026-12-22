@@ -1,5 +1,5 @@
 // .ts extensions so `node lib/validate.test.ts` can run this file as is.
-import { MOVEMENTS, type Movement } from "./movements.ts";
+import { MOVEMENTS, TOTAL_MOVEMENTS, type Movement } from "./movements.ts";
 import { estimatedOneRepMax } from "./scoring.ts";
 
 /*
@@ -87,10 +87,17 @@ export function validateLift(params: {
   return null;
 }
 
-type LiftChange = { movement: Movement; weightKg: number | null; reps: number };
+export type LiftChange = {
+  movement: Movement;
+  weightKg: number | null;
+  reps: number;
+  /** Filled in by "Never done it?" rather than lifted. */
+  isEstimate: boolean;
+};
 
 /**
- * Reads the all-lifts form (fields `<movement>.kg` and `<movement>.reps`)
+ * Reads the all-lifts form (fields `<movement>.kg`, `<movement>.reps`, and
+ * `<movement>.est`, which is "1" for a stand-in from "Never done it?")
  * into the lifts that actually changed. Blank rows are skipped (the
  * optional lifts); so are rows equal to what is stored, because re-saving
  * an unchanged lift would void its co-signs. A half-filled or invalid row
@@ -98,7 +105,7 @@ type LiftChange = { movement: Movement; weightKg: number | null; reps: number };
  */
 export function liftChanges(
   get: (name: string) => string,
-  stored: { movement: Movement; weightKg: number | null; reps: number }[],
+  stored: LiftChange[],
   bodyweightKg: number,
 ): { changes: LiftChange[] } | { error: string } {
   const byMovement = new Map(stored.map((l) => [l.movement, l]));
@@ -115,12 +122,22 @@ export function liftChanges(
 
     const reps = Number(rawReps);
     const weightKg = isPullups ? null : Number(rawKg);
+    // Only the scored lifts have stand-ins.
+    const isEstimate =
+      TOTAL_MOVEMENTS.includes(movement.id) && get(`${movement.id}.est`) === "1";
     const before = byMovement.get(movement.id);
-    if (before && before.reps === reps && before.weightKg === weightKg) continue;
+    if (
+      before &&
+      before.reps === reps &&
+      before.weightKg === weightKg &&
+      before.isEstimate === isEstimate
+    ) {
+      continue;
+    }
 
     const error = validateLift({ movement: movement.id, weightKg, reps, bodyweightKg });
     if (error) return { error: `${movement.label}: ${error}` };
-    changes.push({ movement: movement.id, weightKg, reps });
+    changes.push({ movement: movement.id, weightKg, reps, isEstimate });
   }
   return { changes };
 }
@@ -128,7 +145,8 @@ export function liftChanges(
 /**
  * Which of these changes beat the lifter's best-ever entry for that lift:
  * est. 1RM, or reps for pull-ups (`bests`, from lift_history). A first
- * entry beats nothing — a PR needs a record to break. The 0.05 slack
+ * entry beats nothing — a PR needs a record to break — and neither does an
+ * estimate. The 0.05 slack
  * covers est. 1RM being stored to two decimals.
  */
 export function recordsBroken(
@@ -138,7 +156,7 @@ export function recordsBroken(
   return changes
     .filter((c) => {
       const best = bests[c.movement];
-      if (best === undefined) return false;
+      if (best === undefined || c.isEstimate) return false;
       const value = c.weightKg === null ? c.reps : estimatedOneRepMax(c.weightKg, c.reps);
       return value > best + 0.05;
     })

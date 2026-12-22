@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
-import { collegeForEmail as getCollegeForEmail, getCollegeBySlug, getCollegeOptions } from "./colleges";
+import { canDoubtAt, collegeForEmail as getCollegeForEmail, getCollegeBySlug, getCollegeOptions } from "./colleges";
 import { relationshipWith } from "./friends";
 import { getGlobalRankFor, getLeaderboard, getLiftBoards, getLiftTitles, getMostTrusted, getRankFor, type BoardScope } from "./leaderboard";
 import { doubtedBy, getLifterByEmail, getLifterById, getLifterByUsername, getLiftsFor } from "./lifters";
@@ -132,6 +132,13 @@ export async function collegeForEmail(email: string) {
   "use cache: remote";
   shared();
   return getCollegeForEmail(email);
+}
+
+/** May this signed-in email doubt lifts at this college? */
+export async function canDoubt(email: string, collegeId: number) {
+  "use cache: remote";
+  shared();
+  return canDoubtAt(email, collegeId);
 }
 
 /**
