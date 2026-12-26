@@ -341,10 +341,18 @@ export async function cosignLiftAction(
   }
   if (lift.isEstimate) return fail("That's an estimate, not a lift anyone did.");
 
-  const done = await cosignLift(liftId, witness.id);
-  // The owner and same-college checks passed above, so a no-op insert
-  // means this witness is already on the lift.
-  if (!done) return fail("You've already co-signed this lift.");
+  // The set on the witness's screen. If the lift was re-saved since, they
+  // watched the old number, not this one. Refresh so they see the new one.
+  const rawKg = String(formData.get("weightKg") ?? "");
+  const seen = { weightKg: rawKg === "" ? null : Number(rawKg), reps: Number(formData.get("reps")) };
+  if (seen.weightKg !== lift.weightKg || seen.reps !== lift.reps) {
+    refresh();
+    return fail("This lift has changed. Check the new number first.");
+  }
+
+  // Compared again inside the insert, in case it changes right now.
+  const done = await cosignLift(liftId, witness.id, seen);
+  if (!done) return fail("Already co-signed by you, or the lift just changed.");
 
   await recordEvent("lift_cosigned", witness.id);
   await quietly(() =>

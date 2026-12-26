@@ -200,11 +200,13 @@ export async function getLiftById(liftId: string): Promise<{
   id: string;
   lifterId: string;
   movement: Movement;
+  weightKg: number | null;
+  reps: number;
   collegeId: number | null;
   isEstimate: boolean;
 } | null> {
   const rows = await sql`
-    select l.id, l.lifter_id, l.movement, l.is_estimate, lf.college_id
+    select l.id, l.lifter_id, l.movement, l.weight_kg, l.reps, l.is_estimate, lf.college_id
     from lifts l
     join lifters lf on lf.id = l.lifter_id
     where l.id = ${liftId}
@@ -215,6 +217,8 @@ export async function getLiftById(liftId: string): Promise<{
     id: rows[0].id as string,
     lifterId: rows[0].lifter_id as string,
     movement: rows[0].movement as Movement,
+    weightKg: rows[0].weight_kg === null ? null : num(rows[0].weight_kg),
+    reps: num(rows[0].reps),
     collegeId: rows[0].college_id === null ? null : Number(rows[0].college_id),
     isEstimate: Boolean(rows[0].is_estimate),
   };
@@ -305,17 +309,24 @@ export async function bestsFor(lifterId: string): Promise<Partial<Record<Movemen
  * Add a co-sign to a lift. Any number of witnesses can co-sign one lift,
  * but the same witness only once, and never the lift's owner —
  * self-attestation is exactly what a co-sign is meant to rule out.
- * Returns false if nothing was added: the lift is gone, the witness owns
- * it, or they have already co-signed it.
+ * `seen` is the set on the witness's screen: a re-save keeps the lift's id,
+ * so without it a stale page would vouch for a number nobody watched.
+ * Returns false if nothing was added: the lift is gone or changed, the
+ * witness owns it, or they have already co-signed it.
  */
 export async function cosignLift(
   liftId: string,
   witnessId: string,
+  seen: { weightKg: number | null; reps: number },
 ): Promise<boolean> {
   const rows = await sql`
     insert into lift_cosigns (lift_id, witness_id)
     select id, ${witnessId}::uuid from lifts
     where id = ${liftId} and lifter_id <> ${witnessId}::uuid and not is_estimate
+      and weight_kg is not distinct from ${seen.weightKg}::numeric
+      and reps = ${seen.reps}::int
+    -- Waits for a save in progress, then re-checks the number it left.
+    for share
     on conflict do nothing
     returning lift_id
   `;
@@ -406,18 +417,8 @@ export async function saveLifts(params: {
           ? null
           : estimatedOneRepMax(weightKg, reps);
       return [
-        sql`
-          delete from lift_cosigns
-          where lift_id = (
-            select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
-          )
-        `,
-        sql`
-          delete from lift_doubts
-          where lift_id = (
-            select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
-          )
-        `,
+        // First, so it locks the lift: a co-sign of the old number arriving now
+        // waits (cosignLift), and one that just landed is cleared below.
         sql`
           insert into lifts
             (lifter_id, movement, weight_kg, reps, est_1rm_kg, bodyweight_kg, is_estimate)
@@ -431,6 +432,18 @@ export async function saveLifts(params: {
                 is_estimate   = excluded.is_estimate,
                 recorded_at   = now(),
                 doubts_dismissed_at = null
+        `,
+        sql`
+          delete from lift_cosigns
+          where lift_id = (
+            select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
+          )
+        `,
+        sql`
+          delete from lift_doubts
+          where lift_id = (
+            select id from lifts where lifter_id = ${lifterId} and movement = ${movement}
+          )
         `,
         sql`
           insert into lift_history

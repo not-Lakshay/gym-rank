@@ -352,7 +352,7 @@ async function Profile({ params }: { params: Params }) {
                     </button>
                   )}
                   {canAdd && !myDoubts.has(lift.id) ? (
-                    <CosignButton liftId={lift.id} />
+                    <CosignButton liftId={lift.id} weightKg={lift.weightKg} reps={lift.reps} />
                   ) : lift.cosigners.length === 0 && !lift.isEstimate ? (
                     // Tap to learn what it means and how to fix it.
                     <button

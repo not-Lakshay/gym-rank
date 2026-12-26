@@ -1097,12 +1097,23 @@ function AvatarPicker({ name, current }: { name: string; current: string | null 
   );
 }
 
-export function CosignButton({ liftId }: { liftId: string }) {
+/** Sends the set as shown, so the server can refuse if it has changed since. */
+export function CosignButton({
+  liftId,
+  weightKg,
+  reps,
+}: {
+  liftId: string;
+  weightKg: number | null;
+  reps: number;
+}) {
   const [state, action, pending] = useActionState(cosignLiftAction, initial);
 
   return (
     <form action={action} className="shrink-0 text-right">
       <input type="hidden" name="liftId" value={liftId} />
+      <input type="hidden" name="weightKg" value={weightKg ?? ""} />
+      <input type="hidden" name="reps" value={reps} />
       {/* A pill, the same size as the counts beside it, so a lift's row stays one tidy line. */}
       <button
         type="submit"
