@@ -341,9 +341,14 @@ export async function cosignLift(
 /**
  * Doubt a lift. Same rules as a co-sign (not your own, once each), plus:
  * not one you co-signed, and not one an admin has already reviewed.
+ * `seen` works as in cosignLift: a doubt is about the number on screen.
  * Returns the lift's doubt count after adding, or null if nothing was added.
  */
-export async function doubtLift(liftId: string, doubterId: string): Promise<number | null> {
+export async function doubtLift(
+  liftId: string,
+  doubterId: string,
+  seen: { weightKg: number | null; reps: number },
+): Promise<number | null> {
   const rows = await sql`
     insert into lift_doubts (lift_id, doubter_id)
     select id, ${doubterId}::uuid from lifts
@@ -354,6 +359,9 @@ export async function doubtLift(liftId: string, doubterId: string): Promise<numb
         select 1 from lift_cosigns c
         where c.lift_id = ${liftId} and c.witness_id = ${doubterId}::uuid
       )
+      and weight_kg is not distinct from ${seen.weightKg}::numeric
+      and reps = ${seen.reps}::int
+    for share
     on conflict do nothing
     returning lift_id
   `;
@@ -417,8 +425,8 @@ export async function saveLifts(params: {
           ? null
           : estimatedOneRepMax(weightKg, reps);
       return [
-        // First, so it locks the lift: a co-sign of the old number arriving now
-        // waits (cosignLift), and one that just landed is cleared below.
+        // First, so it locks the lift: a co-sign or doubt of the old number
+        // arriving now waits (cosignLift, doubtLift), and one that just landed is cleared below.
         sql`
           insert into lifts
             (lifter_id, movement, weight_kg, reps, est_1rm_kg, bodyweight_kg, is_estimate)

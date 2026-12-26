@@ -1206,7 +1206,18 @@ export function FriendButton({
 }
 
 /** A doubt goes to the admin; the profile shows only how many, never who. */
-export function DoubtButton({ liftId, doubted }: { liftId: string; doubted: boolean }) {
+export function DoubtButton({
+  liftId,
+  weightKg,
+  reps,
+  doubted,
+}: {
+  liftId: string;
+  /** The set as shown, checked like CosignButton's. */
+  weightKg: number | null;
+  reps: number;
+  doubted: boolean;
+}) {
   const [state, action, pending] = useActionState(doubtLiftAction, initial);
   const [armed, setArmed] = useState(false);
 
@@ -1224,6 +1235,8 @@ export function DoubtButton({ liftId, doubted }: { liftId: string; doubted: bool
       className={armed ? "basis-full" : "ml-auto shrink-0"}
     >
       <input type="hidden" name="liftId" value={liftId} />
+      <input type="hidden" name="weightKg" value={weightKg ?? ""} />
+      <input type="hidden" name="reps" value={reps} />
       {doubted && <input type="hidden" name="undo" value="1" />}
 
       {doubted ? (

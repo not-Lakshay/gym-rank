@@ -315,6 +315,21 @@ export async function removeLiftAction(
 }
 
 /**
+ * The set on the viewer's screen when they co-signed or doubted. If the lift
+ * was re-saved since, they judged the old number, not this one.
+ */
+function seenSet(formData: FormData): { weightKg: number | null; reps: number } {
+  const kg = String(formData.get("weightKg") ?? "");
+  return { weightKg: kg === "" ? null : Number(kg), reps: Number(formData.get("reps")) };
+}
+
+/** Refuses, and refreshes so they see the new number. */
+function liftChanged(): ActionState {
+  refresh();
+  return fail("This lift has changed. Check the new number first.");
+}
+
+/**
  * Co-sign someone else's lift. The server re-checks that the witness is a
  * different lifter at the same college; hiding the button on your own page
  * is not security.
@@ -341,14 +356,8 @@ export async function cosignLiftAction(
   }
   if (lift.isEstimate) return fail("That's an estimate, not a lift anyone did.");
 
-  // The set on the witness's screen. If the lift was re-saved since, they
-  // watched the old number, not this one. Refresh so they see the new one.
-  const rawKg = String(formData.get("weightKg") ?? "");
-  const seen = { weightKg: rawKg === "" ? null : Number(rawKg), reps: Number(formData.get("reps")) };
-  if (seen.weightKg !== lift.weightKg || seen.reps !== lift.reps) {
-    refresh();
-    return fail("This lift has changed. Check the new number first.");
-  }
+  const seen = seenSet(formData);
+  if (seen.weightKg !== lift.weightKg || seen.reps !== lift.reps) return liftChanged();
 
   // Compared again inside the insert, in case it changes right now.
   const done = await cosignLift(liftId, witness.id, seen);
@@ -401,8 +410,13 @@ export async function doubtLiftAction(
     return fail(`Sign in with your ${doubter.college.shortName} email to doubt a lift.`);
   }
 
-  const count = await doubtLift(liftId, doubter.id);
-  if (count === null) return fail("Can't doubt this one: already doubted, co-signed by you, or reviewed.");
+  const seen = seenSet(formData);
+  if (seen.weightKg !== lift.weightKg || seen.reps !== lift.reps) return liftChanged();
+
+  const count = await doubtLift(liftId, doubter.id, seen);
+  if (count === null) {
+    return fail("Can't doubt this one: already doubted, co-signed by you, reviewed, or just changed.");
+  }
 
   await recordEvent("lift_doubted", doubter.id);
   if (count === 1) {

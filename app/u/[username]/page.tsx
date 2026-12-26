@@ -365,7 +365,12 @@ async function Profile({ params }: { params: Params }) {
                   ) : null}
                   {/* Anyone can take back a doubt they already made. */}
                   {canAdd && (mayDoubt || myDoubts.has(lift.id)) && (
-                    <DoubtButton liftId={lift.id} doubted={myDoubts.has(lift.id)} />
+                    <DoubtButton
+                      liftId={lift.id}
+                      weightKg={lift.weightKg}
+                      reps={lift.reps}
+                      doubted={myDoubts.has(lift.id)}
+                    />
                   )}
                 </div>
               </div>
