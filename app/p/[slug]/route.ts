@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { recordEvent } from "@/lib/lifters";
+import { collegeBySlug } from "@/lib/cached";
+import { recordPosterScan } from "@/lib/lifters";
 
 /*
   Where the printed poster's QR code points (app/poster). Counts the scan,
@@ -10,6 +11,8 @@ import { recordEvent } from "@/lib/lifters";
 export async function GET(_req: Request, { params }: RouteContext<"/p/[slug]">) {
   const { slug } = await params;
   const safe = /^[a-z0-9-]{1,40}$/.test(slug) ? slug : "";
-  if (safe) await recordEvent(`poster_scan:${safe}`);
+  // Only real colleges are counted: made-up ones would each add a row.
+  const college = safe ? await collegeBySlug(safe).catch(() => null) : null;
+  if (college) await recordPosterScan(college.slug);
   redirect(safe ? `/c/${safe}` : "/");
 }

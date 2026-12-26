@@ -479,6 +479,26 @@ export async function recordEvent(
   }
 }
 
+/**
+ * Counts a poster scan, up to 200 per college a day. Anyone can open the
+ * link without signing in, so without a cap a script could fill the database.
+ */
+export async function recordPosterScan(slug: string): Promise<void> {
+  const name = `poster_scan:${slug}`;
+  try {
+    await sql`
+      insert into events (name)
+      select ${name}::text
+      where (
+        select count(*) from events
+        where name = ${name}::text and created_at > now() - interval '1 day'
+      ) < 200
+    `;
+  } catch (err) {
+    console.error("recordPosterScan failed", name, err);
+  }
+}
+
 export type Summary = {
   totalKg: number | null;
   dots: number | null;
