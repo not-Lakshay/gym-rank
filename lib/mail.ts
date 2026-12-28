@@ -28,6 +28,7 @@ async function send(mail: Mail): Promise<void> {
   try {
     const res = await fetch(ENDPOINT, {
       method: "POST",
+      signal: AbortSignal.timeout(5000), // the lifter's first save waits for this
       headers: {
         "api-key": apiKey,
         "content-type": "application/json",

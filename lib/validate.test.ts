@@ -2,7 +2,7 @@
  * Run:  node lib/validate.test.ts
  */
 import assert from "node:assert/strict";
-import { liftChanges, recordsBroken } from "./validate.ts";
+import { cleanName, liftChanges, recordsBroken } from "./validate.ts";
 
 const form = (fields: Record<string, string>) => (name: string) => fields[name] ?? "";
 const stored = [{ movement: "squat" as const, weightKg: 100, reps: 5, isEstimate: false }];
@@ -55,5 +55,11 @@ assert.deepEqual(
   recordsBroken([{ movement: "squat", weightKg: 200, reps: 1, isEstimate: true }], { squat: 100 }),
   [],
 );
+
+// Names: what the board can't show doesn't count, and real scripts and emoji survive.
+assert.equal(cleanName("  Lakshay \n Bhardwaj "), "Lakshay Bhardwaj");
+assert.equal(cleanName("\u202Eyahskal"), "yahskal");
+for (const blank of ["\u200b\u200b", "\u3164\u3164", "--", "a", "x".repeat(41)]) assert.equal(cleanName(blank), null);
+for (const name of ["क्\u200dष", "Sam 🏋\u200d♂", "Zoë", "K2"]) assert.equal(cleanName(name), name);
 
 console.log("validate: all passed");

@@ -43,7 +43,7 @@ import {
   requestFriend,
 } from "@/lib/friends";
 import { normalizeUsername, validateUsername } from "@/lib/username";
-import { isUuid, liftChanges, recordsBroken, validateBodyweight, validateLift } from "@/lib/validate";
+import { cleanName, isUuid, liftChanges, recordsBroken, validateBodyweight, validateLift } from "@/lib/validate";
 
 /**
  * Every action returns this instead of throwing. A thrown error inside a
@@ -120,12 +120,12 @@ export async function saveProfileAction(
   const email = await requireEmail();
   if (!email) return fail("You are signed out. Sign in again.");
 
-  const displayName = String(formData.get("displayName") ?? "").trim();
+  const displayName = cleanName(String(formData.get("displayName") ?? ""));
   const username = normalizeUsername(String(formData.get("username") ?? ""));
   const bodyweightKg = Number(formData.get("bodyweightKg"));
 
-  if (displayName.length < 2 || displayName.length > 40) {
-    return fail("Display name must be between 2 and 40 characters.");
+  if (!displayName) {
+    return fail("Display name must be 2 to 40 characters, with at least one letter or number.");
   }
   const usernameError = validateUsername(username);
   if (usernameError) return fail(`Username: ${usernameError}`);
@@ -345,6 +345,7 @@ export async function cosignLiftAction(
   if (!witness) return fail("Set up your own profile before co-signing.");
 
   const liftId = String(formData.get("liftId") ?? "");
+  if (!isUuid(liftId)) return fail("That lift no longer exists.");
   const lift = await getLiftById(liftId);
   if (!lift) return fail("That lift no longer exists.");
   if (lift.lifterId === witness.id) {
@@ -393,6 +394,7 @@ export async function doubtLiftAction(
   if (!doubter) return fail("Set up your own profile first.");
 
   const liftId = String(formData.get("liftId") ?? "");
+  if (!isUuid(liftId)) return fail("That lift no longer exists.");
   if (formData.get("undo")) {
     await undoubtLift(liftId, doubter.id);
     updateTag(DATA_TAG); // profiles show the doubt count

@@ -36,6 +36,16 @@ export const MAX_PULLUP_REPS = 100;
  */
 export const MAX_BODYWEIGHT_MULTIPLE = 5;
 
+// Characters that show nothing or flip the text around them. The joiners
+// U+200C and U+200D stay: Hindi and emoji need them.
+const UNSEEN = /[\p{Cc}\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0]/gu;
+
+/** A display name as the board will show it, or null if it isn't usable. */
+export function cleanName(raw: string): string | null {
+  const name = raw.replace(/\s+/g, " ").replace(UNSEEN, "").trim();
+  return name.length >= 2 && name.length <= 40 && /[\p{L}\p{N}]/u.test(name) ? name : null;
+}
+
 export function validateBodyweight(bodyweightKg: number): string | null {
   if (!Number.isFinite(bodyweightKg)) return "Enter your bodyweight in kg.";
   if (bodyweightKg < MIN_BODYWEIGHT || bodyweightKg > MAX_BODYWEIGHT) {
